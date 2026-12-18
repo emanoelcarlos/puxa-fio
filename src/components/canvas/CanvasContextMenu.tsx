@@ -52,8 +52,8 @@ export function CanvasContextMenu({
         onClick={() => run(() => onRotate(45))}
         className={`${itemClass} flex justify-between`}
       >
-        <span>Rotacionar 45°</span>
-        <span className="font-mono text-slate-400">R</span>
+        <span>Girar 45°</span>
+        <span className="font-mono text-slate-400">G</span>
       </button>
       <button
         type="button"
@@ -71,7 +71,7 @@ export function CanvasContextMenu({
         className={`${itemClass} flex justify-between`}
       >
         <span>Espelhar Vertical</span>
-        <span className="font-mono text-slate-400">Y</span>
+        <span className="font-mono text-slate-400">V</span>
       </button>
 
       <div className="my-1 border-t border-slate-200 dark:border-slate-800" />

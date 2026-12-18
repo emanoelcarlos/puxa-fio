@@ -99,7 +99,7 @@ export function PropertiesPanel({
           <p className="font-semibold text-slate-600 dark:text-slate-300">Atalhos úteis:</p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
-              V / W / E / M / A
+              S / M / P / E / C / R / A / I
             </kbd>{' '}
             Ferramentas
           </p>
@@ -117,9 +117,9 @@ export function PropertiesPanel({
           </p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
-              R / H / Y
+              G / H / V
             </kbd>{' '}
-            Rotacionar 45° / Espelhar H / V
+            Girar 45° / Espelhar H / V
           </p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">

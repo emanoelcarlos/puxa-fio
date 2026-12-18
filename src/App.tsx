@@ -387,6 +387,10 @@ function EditorWorkspace() {
     setSelectedItems([]);
   }, [exportOpen, settingsOpen, aboutOpen, contextMenu]);
 
+  const handleTriggerImage = useCallback(() => {
+    imageInputRef.current?.click();
+  }, []);
+
   useEditorShortcuts({
     interactRef,
     undo,
@@ -397,6 +401,7 @@ function EditorWorkspace() {
     rotateSelected,
     flipSelected,
     setTool,
+    onTriggerImage: handleTriggerImage,
     onEscape: handleEscape,
   });
 
@@ -464,7 +469,7 @@ function EditorWorkspace() {
         }
         onOpenExport={() => setExportOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
-        onTriggerImage={() => imageInputRef.current?.click()}
+        onTriggerImage={handleTriggerImage}
         onImportJson={handleImportJson}
       />
 

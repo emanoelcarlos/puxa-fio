@@ -1,0 +1,148 @@
+import { renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { CanvasInteractionState } from '../types/editor';
+import { useEditorShortcuts } from './useEditorShortcuts';
+
+function createInteractRef(): { current: CanvasInteractionState } {
+  return {
+    current: {
+      tool: 'select',
+      selectedItems: [],
+      isPanning: false,
+      isDragging: false,
+      dragHandle: { type: 'move' },
+      isDrawing: false,
+      isMarquee: false,
+      spacePressed: false,
+      dragStartScreen: { x: 0, y: 0 },
+      dragStartWorld: { x: 0, y: 0 },
+      dragSnapshot: null,
+      drawStart: null,
+      mouseWorld: { x: 0, y: 0 },
+      rulerStart: null,
+      rulerEnd: null,
+      rulerMeasuring: false,
+      areaStart: null,
+      areaEnd: null,
+      areaMeasuring: false,
+      marqueeStart: { x: 0, y: 0 },
+      marqueeEnd: { x: 0, y: 0 },
+    },
+  };
+}
+
+describe('useEditorShortcuts', () => {
+  it('maps PT-BR tool and transform shortcuts without conflicts', () => {
+    const interactRef = createInteractRef();
+    const setTool = vi.fn();
+    const rotateSelected = vi.fn();
+    const flipSelected = vi.fn();
+    const onTriggerImage = vi.fn();
+    const undo = vi.fn();
+    const redo = vi.fn();
+    const groupSelected = vi.fn();
+    const ungroupSelected = vi.fn();
+    const deleteSelected = vi.fn();
+    const onEscape = vi.fn();
+
+    renderHook(() =>
+      useEditorShortcuts({
+        interactRef,
+        undo,
+        redo,
+        groupSelected,
+        ungroupSelected,
+        deleteSelected,
+        rotateSelected,
+        flipSelected,
+        setTool,
+        onTriggerImage,
+        onEscape,
+      })
+    );
+
+    const press = (key: string, init: KeyboardEventInit = {}) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, ...init }));
+    };
+
+    press('s');
+    press('m');
+    press('p');
+    press('e');
+    press('c');
+    press('r');
+    press('a');
+    expect(setTool.mock.calls.map((c) => c[0])).toEqual([
+      'select',
+      'pan',
+      'wall',
+      'conduit',
+      'text',
+      'ruler',
+      'area',
+    ]);
+
+    press('i');
+    expect(onTriggerImage).toHaveBeenCalledTimes(1);
+
+    press('g');
+    expect(rotateSelected).toHaveBeenCalledWith(45);
+
+    press('h');
+    press('v');
+    expect(flipSelected).toHaveBeenNthCalledWith(1, 'horizontal');
+    expect(flipSelected).toHaveBeenNthCalledWith(2, 'vertical');
+
+    press('z', { ctrlKey: true });
+    press('z', { ctrlKey: true, shiftKey: true });
+    press('y', { ctrlKey: true });
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(redo).toHaveBeenCalledTimes(2);
+
+    press('g', { ctrlKey: true });
+    press('g', { ctrlKey: true, shiftKey: true });
+    expect(groupSelected).toHaveBeenCalledTimes(1);
+    expect(ungroupSelected).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores single-key tool shortcuts when Ctrl/Cmd/Alt is pressed and still handles Escape inside inputs', () => {
+    const interactRef = createInteractRef();
+    const setTool = vi.fn();
+    const onTriggerImage = vi.fn();
+    const onEscape = vi.fn();
+
+    renderHook(() =>
+      useEditorShortcuts({
+        interactRef,
+        undo: vi.fn(),
+        redo: vi.fn(),
+        groupSelected: vi.fn(),
+        ungroupSelected: vi.fn(),
+        deleteSelected: vi.fn(),
+        rotateSelected: vi.fn(),
+        flipSelected: vi.fn(),
+        setTool,
+        onTriggerImage,
+        onEscape,
+      })
+    );
+
+    ['s', 'p', 'c', 'r', 'a', 'm', 'e', 'i'].forEach((key) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, metaKey: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true }));
+    });
+    expect(setTool).not.toHaveBeenCalled();
+    expect(onTriggerImage).not.toHaveBeenCalled();
+
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's' }));
+    expect(setTool).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    document.body.removeChild(input);
+  });
+});

@@ -119,7 +119,7 @@ export function Header({
         <button
           type="button"
           onClick={() => setTool('select')}
-          title="Selecionar, mover ou editar elementos (Atalho: V)"
+          title="Selecionar, mover ou editar elementos (Atalho: S)"
           className={toolClass('select')}
         >
           <SelectToolIcon />
@@ -128,7 +128,7 @@ export function Header({
         <button
           type="button"
           onClick={() => setTool('pan')}
-          title="Mover visualização do canvas (Atalho: Espaço)"
+          title="Mover visualização do canvas (Atalho: M ou segurar Espaço)"
           className={toolClass('pan')}
         >
           <PanToolIcon />
@@ -138,7 +138,7 @@ export function Header({
         <button
           type="button"
           onClick={() => setTool('wall')}
-          title="Desenhar paredes e divisórias (Atalho: W)"
+          title="Desenhar paredes e divisórias (Atalho: P)"
           className={toolClass('wall')}
         >
           <WallToolIcon />
@@ -156,7 +156,7 @@ export function Header({
         <button
           type="button"
           onClick={() => setTool('text')}
-          title="Inserir rótulo de cômodo (Atalho: T)"
+          title="Inserir rótulo de cômodo (Atalho: C)"
           className={toolClass('text')}
         >
           <TextToolIcon />
@@ -165,7 +165,7 @@ export function Header({
         <button
           type="button"
           onClick={() => setTool('ruler')}
-          title="Medir distância linear em metros (Atalho: M)"
+          title="Medir distância linear em metros (Atalho: R)"
           className={toolClass('ruler')}
         >
           <RulerToolIcon />
@@ -184,7 +184,7 @@ export function Header({
         <button
           type="button"
           onClick={onTriggerImage}
-          title="Importar imagem de referência da planta"
+          title="Importar imagem de referência da planta (Atalho: I)"
           className="flex px-2 py-1.5 sm:py-1 rounded-lg text-xs font-medium items-center justify-center gap-1.5 shrink-0 whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition"
         >
           <ImageIcon />

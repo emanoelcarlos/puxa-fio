@@ -11,6 +11,7 @@ interface UseEditorShortcutsOptions {
   rotateSelected: (deg: number) => void;
   flipSelected: (axis: FlipAxis) => void;
   setTool: (tool: EditorTool) => void;
+  onTriggerImage: () => void;
   onEscape: () => void;
 }
 
@@ -24,6 +25,7 @@ export function useEditorShortcuts({
   rotateSelected,
   flipSelected,
   setTool,
+  onTriggerImage,
   onEscape,
 }: UseEditorShortcutsOptions): void {
   useEffect(() => {
@@ -37,39 +39,53 @@ export function useEditorShortcuts({
       if (activeTag && ['INPUT', 'SELECT', 'TEXTAREA'].includes(activeTag)) return;
 
       const key = e.key.toLowerCase();
+
+      if (e.ctrlKey || e.metaKey) {
+        if (key === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+        } else if (key === 'y') {
+          e.preventDefault();
+          redo();
+        } else if (key === 'g') {
+          e.preventDefault();
+          if (e.shiftKey) ungroupSelected();
+          else groupSelected();
+        }
+        return;
+      }
+
+      if (e.altKey) return;
+
       if (e.code === 'Space') {
+        e.preventDefault();
         interactRef.current.spacePressed = true;
-      } else if ((e.ctrlKey || e.metaKey) && key === 'z') {
-        e.preventDefault();
-        undo();
-      } else if ((e.ctrlKey || e.metaKey) && key === 'y') {
-        e.preventDefault();
-        redo();
-      } else if ((e.ctrlKey || e.metaKey) && key === 'g') {
-        e.preventDefault();
-        if (e.shiftKey) ungroupSelected();
-        else groupSelected();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         deleteSelected();
-      } else if (key === 'r') {
-        rotateSelected(45);
-      } else if (key === 'h') {
-        flipSelected('horizontal');
-      } else if (key === 'y') {
-        flipSelected('vertical');
-      } else if (key === 'v' && !e.ctrlKey && !e.metaKey) {
+      } else if (key === 's') {
         setTool('select');
-      } else if (key === 'w') {
+      } else if (key === 'm') {
+        setTool('pan');
+      } else if (key === 'p') {
         setTool('wall');
       } else if (key === 'e') {
         setTool('conduit');
-      } else if (key === 't') {
+      } else if (key === 'c') {
         setTool('text');
-      } else if (key === 'm') {
+      } else if (key === 'r') {
         setTool('ruler');
-      } else if (key === 'a' && !e.ctrlKey && !e.metaKey) {
+      } else if (key === 'a') {
         setTool('area');
+      } else if (key === 'i') {
+        onTriggerImage();
+      } else if (key === 'g') {
+        rotateSelected(45);
+      } else if (key === 'h') {
+        flipSelected('horizontal');
+      } else if (key === 'v') {
+        flipSelected('vertical');
       }
     };
 
@@ -95,6 +111,7 @@ export function useEditorShortcuts({
     rotateSelected,
     flipSelected,
     setTool,
+    onTriggerImage,
     onEscape,
   ]);
 }

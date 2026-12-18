@@ -1,5 +1,5 @@
 import { UNASSIGNED_ROOM } from '../constants/editor';
-import type { ViewportState } from '../types/editor';
+import type { ProjectSchedule, ViewportState } from '../types/editor';
 import type { ProjectDocument } from '../types/project';
 import { getConduitLabelPos } from './geometry';
 import { computeScheduleAndBom } from './schedule';
@@ -31,6 +31,204 @@ interface ExportPngOptions {
   isDark?: boolean;
 }
 
+export interface WrappedBomItem {
+  lines: string[];
+  qty: string;
+}
+
+export type FooterBlock =
+  | { type: 'circuits'; circuitKeys: string[]; height: number }
+  | { type: 'bom-section'; heading: string; isRoom: boolean; items: WrappedBomItem[]; height: number }
+  | { type: 'empty-bom'; heading: string; message: string; height: number };
+
+export interface FooterColumn {
+  height: number;
+  blocks: FooterBlock[];
+}
+
+export interface BomFooterLayout {
+  pad: number;
+  colGap: number;
+  colCount: number;
+  colW: number;
+  lineH: number;
+  blockGap: number;
+  headerBarH: number;
+  stackedHeader: boolean;
+  footerH: number;
+  columns: FooterColumn[];
+}
+
+function wrapText(
+  text: string,
+  maxWidth: number,
+  measureWidth: (value: string) => number
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [''];
+
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (measureWidth(candidate) > maxWidth && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+export function computeBomFooterLayout(
+  logicalWidth: number,
+  schedule: ProjectSchedule,
+  bomByRoom: boolean,
+  measureBodyText: (value: string) => number
+): BomFooterLayout {
+  const pad = logicalWidth < 560 ? 18 : 28;
+  const colGap = 24;
+  const lineH = 21;
+  const blockGap = 16;
+  const qtyReserve = 46;
+  const minColW = 280;
+
+  const maxCols = Math.max(
+    1,
+    Math.min(4, Math.floor((logicalWidth - pad * 2 + colGap) / (minColW + colGap)))
+  );
+
+  const circuitKeys = Object.keys(schedule.circuits).sort();
+  const circuitsHeight =
+    circuitKeys.length === 0 ? 28 + lineH + 8 : 28 + 24 + circuitKeys.length * 24 + 8;
+
+  const circuitsBlock: FooterBlock = {
+    type: 'circuits',
+    circuitKeys,
+    height: circuitsHeight,
+  };
+
+  let colCount = maxCols;
+  if (bomByRoom) {
+    const nonEmptyRooms = Object.keys(schedule.bomByRoomMap).filter(
+      (r) => Object.keys(schedule.bomByRoomMap[r]).length > 0
+    );
+    colCount = Math.max(1, Math.min(maxCols, nonEmptyRooms.length + 1));
+  } else {
+    const flatCount = Object.keys(schedule.bom).length;
+    const neededBomCols = flatCount === 0 ? 1 : Math.max(1, Math.ceil(flatCount / 8));
+    colCount = Math.max(1, Math.min(maxCols, 1 + neededBomCols));
+  }
+
+  const colW = (logicalWidth - pad * 2 - colGap * (colCount - 1)) / colCount;
+  const textMaxW = Math.max(120, colW - qtyReserve);
+
+  const columns: FooterColumn[] = Array.from({ length: colCount }, () => ({
+    height: 0,
+    blocks: [],
+  }));
+  columns[0].blocks.push(circuitsBlock);
+  columns[0].height += circuitsBlock.height + blockGap;
+
+  const buildItemsBlock = (
+    heading: string,
+    isRoom: boolean,
+    entries: Array<[string, number]>
+  ): FooterBlock => {
+    let height = 26;
+    const items: WrappedBomItem[] = entries.map(([name, qty]) => {
+      const lines = wrapText(name, textMaxW, measureBodyText);
+      height += lines.length * lineH + 4;
+      return { lines, qty: `${qty}x` };
+    });
+    return { type: 'bom-section', heading, isRoom, items, height: height + 4 };
+  };
+
+  if (bomByRoom) {
+    const rooms = Object.keys(schedule.bomByRoomMap).filter(
+      (r) => Object.keys(schedule.bomByRoomMap[r]).length > 0 || r !== UNASSIGNED_ROOM
+    );
+    const roomEntries = rooms
+      .map((room) => ({ room, items: Object.entries(schedule.bomByRoomMap[room]) }))
+      .filter((entry) => entry.items.length > 0);
+
+    if (roomEntries.length === 0) {
+      const emptyBlock: FooterBlock = {
+        type: 'empty-bom',
+        heading: 'LISTA DE MATERIAIS',
+        message: 'Nenhum componente elétrico na planta.',
+        height: 28 + lineH + 8,
+      };
+      const targetCol = colCount > 1 ? 1 : 0;
+      columns[targetCol].blocks.push(emptyBlock);
+      columns[targetCol].height += emptyBlock.height + blockGap;
+    } else {
+      for (const entry of roomEntries) {
+        const block = buildItemsBlock(entry.room, true, entry.items);
+        let bestIdx = 0;
+        let bestH = Infinity;
+        columns.forEach((col, idx) => {
+          if (col.height < bestH) {
+            bestH = col.height;
+            bestIdx = idx;
+          }
+        });
+        columns[bestIdx].blocks.push(block);
+        columns[bestIdx].height += block.height + blockGap;
+      }
+    }
+  } else {
+    const flatEntries = Object.entries(schedule.bom);
+    if (flatEntries.length === 0) {
+      const emptyBlock: FooterBlock = {
+        type: 'empty-bom',
+        heading: 'LISTA DE MATERIAIS',
+        message: 'Nenhum componente elétrico na planta.',
+        height: 28 + lineH + 8,
+      };
+      const targetCol = colCount > 1 ? 1 : 0;
+      columns[targetCol].blocks.push(emptyBlock);
+      columns[targetCol].height += emptyBlock.height + blockGap;
+    } else if (colCount === 1) {
+      const block = buildItemsBlock('LISTA DE MATERIAIS', false, flatEntries);
+      columns[0].blocks.push(block);
+      columns[0].height += block.height + blockGap;
+    } else {
+      const bomColCount = colCount - 1;
+      const chunkSize = Math.ceil(flatEntries.length / bomColCount);
+      for (let i = 0; i < bomColCount; i++) {
+        const slice = flatEntries.slice(i * chunkSize, (i + 1) * chunkSize);
+        if (slice.length === 0) continue;
+        const heading = i === 0 ? 'LISTA DE MATERIAIS' : 'LISTA DE MATERIAIS (CONT.)';
+        const block = buildItemsBlock(heading, false, slice);
+        columns[i + 1].blocks.push(block);
+        columns[i + 1].height += block.height + blockGap;
+      }
+    }
+  }
+
+  const stackedHeader = logicalWidth < 780;
+  const headerBarH = stackedHeader ? 74 : 58;
+  const bodyH = Math.max(...columns.map((c) => c.height));
+  const footerH = pad + headerBarH + 22 + bodyH + pad;
+
+  return {
+    pad,
+    colGap,
+    colCount,
+    colW,
+    lineH,
+    blockGap,
+    headerBarH,
+    stackedHeader,
+    footerH,
+    columns,
+  };
+}
+
 function buildBomCanvas(
   sourceCanvas: HTMLCanvasElement,
   doc: ProjectDocument,
@@ -39,79 +237,60 @@ function buildBomCanvas(
 ): HTMLCanvasElement {
   const schedule = computeScheduleAndBom(doc);
   const dpr = Math.max(1, window.devicePixelRatio || 1);
-  const panelWidth = Math.round(360 * dpr);
-  const pad = Math.round(20 * dpr);
-  const lineH = Math.round(20 * dpr);
-  const sectionGap = Math.round(16 * dpr);
+  const logicalW = Math.max(320, sourceCanvas.width / dpr);
+  const logicalH = Math.max(200, sourceCanvas.height / dpr);
 
-  const circuitKeys = Object.keys(schedule.circuits).sort();
-  const bomRows: Array<{ text: string; qty?: string; isHeading?: boolean }> = [];
+  const measureCanvas = document.createElement('canvas');
+  const mctx = measureCanvas.getContext('2d');
+  if (mctx) mctx.font = '400 13px Inter, system-ui, sans-serif';
+  const measureBodyText = (value: string) => (mctx ? mctx.measureText(value).width : value.length * 7.2);
 
-  if (bomByRoom) {
-    const rooms = Object.keys(schedule.bomByRoomMap).filter(
-      (r) => Object.keys(schedule.bomByRoomMap[r]).length > 0 || r !== UNASSIGNED_ROOM
-    );
-    for (const room of rooms) {
-      const items = Object.entries(schedule.bomByRoomMap[room]);
-      if (items.length === 0) continue;
-      bomRows.push({ text: room, isHeading: true });
-      for (const [name, qty] of items) {
-        bomRows.push({ text: name, qty: `${qty}x` });
-      }
-    }
-  } else {
-    for (const [name, qty] of Object.entries(schedule.bom)) {
-      bomRows.push({ text: name, qty: `${qty}x` });
-    }
-  }
+  const layout = computeBomFooterLayout(logicalW, schedule, bomByRoom, measureBodyText);
 
-  const requiredPanelHeight =
-    pad * 2 +
-    Math.round(78 * dpr) + // Title + summary block
-    sectionGap +
-    Math.round(24 * dpr) + // Circuits heading
-    Math.max(1, circuitKeys.length + 1) * lineH +
-    sectionGap +
-    Math.round(24 * dpr) + // BOM heading
-    Math.max(1, bomRows.length) * lineH +
-    pad;
-
-  const outWidth = sourceCanvas.width + panelWidth;
-  const outHeight = Math.max(sourceCanvas.height, requiredPanelHeight);
+  const totalW = logicalW;
+  const totalH = logicalH + layout.footerH;
 
   const out = document.createElement('canvas');
-  out.width = outWidth;
-  out.height = outHeight;
+  out.width = Math.round(totalW * dpr);
+  out.height = Math.round(totalH * dpr);
   const ctx = out.getContext('2d');
   if (!ctx) return sourceCanvas;
 
+  ctx.scale(dpr, dpr);
+
   const bgMain = isDark ? '#020617' : '#f8fafc';
   const bgPanel = isDark ? '#0f172a' : '#ffffff';
-  const borderCol = isDark ? '#1e293b' : '#e2e8f0';
+  const bgCard = isDark ? '#1e293b' : '#f8fafc';
+  const borderCol = isDark ? '#334155' : '#cbd5e1';
+  const dividerCol = isDark ? '#1e293b' : '#e2e8f0';
   const textPrimary = isDark ? '#f8fafc' : '#0f172a';
   const textMuted = isDark ? '#94a3b8' : '#64748b';
   const accent = isDark ? '#FB923C' : '#C2410C';
 
   // Background + floor plan image
   ctx.fillStyle = bgMain;
-  ctx.fillRect(0, 0, outWidth, outHeight);
-  ctx.drawImage(sourceCanvas, 0, 0);
+  ctx.fillRect(0, 0, totalW, totalH);
+  ctx.drawImage(sourceCanvas, 0, 0, logicalW, logicalH);
 
-  // Side BOM & Load Schedule panel
-  const px = sourceCanvas.width;
+  // Footer documentation band (technical sheet style)
+  const fy = logicalH;
   ctx.fillStyle = bgPanel;
-  ctx.fillRect(px, 0, panelWidth, outHeight);
+  ctx.fillRect(0, fy, totalW, layout.footerH);
   ctx.strokeStyle = borderCol;
-  ctx.lineWidth = Math.max(1, dpr);
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(px, 0);
-  ctx.lineTo(px, outHeight);
+  ctx.moveTo(0, fy);
+  ctx.lineTo(totalW, fy);
   ctx.stroke();
 
-  const innerX = px + pad;
-  const innerRight = outWidth - pad;
-  const maxTextW = panelWidth - pad * 2 - Math.round(48 * dpr);
-  let y = pad + Math.round(16 * dpr);
+  const { pad, colGap, colW, lineH, blockGap, headerBarH, stackedHeader } = layout;
+
+  // Footer header bar
+  ctx.fillStyle = bgCard;
+  ctx.fillRect(pad, fy + pad, totalW - pad * 2, headerBarH);
+  ctx.strokeStyle = dividerCol;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pad, fy + pad, totalW - pad * 2, headerBarH);
 
   const drawClippedText = (text: string, x: number, baselineY: number, maxW: number) => {
     let display = text;
@@ -121,109 +300,119 @@ function buildBomCanvas(
     ctx.fillText(display, x, baselineY);
   };
 
-  // Header
-  ctx.fillStyle = textPrimary;
-  ctx.font = `700 ${Math.round(14 * dpr)}px Inter, system-ui, sans-serif`;
-  drawClippedText(doc.projectName || 'Projeto Elétrico', innerX, y, panelWidth - pad * 2);
-  y += Math.round(18 * dpr);
+  const title = doc.projectName || 'Projeto Elétrico';
+  const summaryText = `Total: ${schedule.totalVA} VA   |   Luz: ${schedule.lights}   |   Tomadas: ${schedule.outlets}   |   Eletrodutos: ${schedule.conduitMeters.toFixed(1)} m`;
 
-  ctx.fillStyle = accent;
-  ctx.font = `700 ${Math.round(11 * dpr)}px "JetBrains Mono", monospace`;
-  ctx.fillText(
-    `Total: ${schedule.totalVA} VA  |  Luz: ${schedule.lights}  |  Tomadas: ${schedule.outlets}`,
-    innerX,
-    y
-  );
-  y += Math.round(16 * dpr);
+  if (stackedHeader) {
+    ctx.fillStyle = textPrimary;
+    ctx.font = '700 15px Inter, system-ui, sans-serif';
+    drawClippedText(title, pad + 14, fy + pad + 26, totalW - pad * 2 - 28);
 
-  ctx.fillStyle = textMuted;
-  ctx.font = `500 ${Math.round(10 * dpr)}px "JetBrains Mono", monospace`;
-  ctx.fillText(`Eletrodutos: ${schedule.conduitMeters.toFixed(1)} m`, innerX, y);
-  y += Math.round(14 * dpr);
-
-  ctx.strokeStyle = borderCol;
-  ctx.beginPath();
-  ctx.moveTo(innerX, y);
-  ctx.lineTo(innerRight, y);
-  ctx.stroke();
-  y += sectionGap + Math.round(6 * dpr);
-
-  // Circuits section
-  ctx.fillStyle = textMuted;
-  ctx.font = `700 ${Math.round(10 * dpr)}px Inter, system-ui, sans-serif`;
-  ctx.fillText('CIRCUITOS (QUADRO)', innerX, y);
-  y += lineH;
-
-  if (circuitKeys.length === 0) {
-    ctx.fillStyle = textMuted;
-    ctx.font = `400 ${Math.round(11 * dpr)}px Inter, system-ui, sans-serif`;
-    ctx.fillText('Nenhum circuito definido.', innerX, y);
-    y += lineH;
+    ctx.fillStyle = accent;
+    ctx.font = '700 12px "JetBrains Mono", monospace';
+    drawClippedText(summaryText, pad + 14, fy + pad + 52, totalW - pad * 2 - 28);
   } else {
-    ctx.fillStyle = textMuted;
-    ctx.font = `600 ${Math.round(10 * dpr)}px "JetBrains Mono", monospace`;
-    ctx.fillText('CIRC', innerX, y);
-    ctx.fillText('PTS', innerX + Math.round(64 * dpr), y);
+    ctx.fillStyle = accent;
+    ctx.font = '700 13.5px "JetBrains Mono", monospace';
+    const summaryWidth = ctx.measureText(summaryText).width;
     ctx.textAlign = 'right';
-    ctx.fillText('POTÊNCIA', innerRight - Math.round(74 * dpr), y);
-    ctx.fillText('I (127V)', innerRight, y);
+    ctx.fillText(summaryText, totalW - pad - 18, fy + pad + 34);
     ctx.textAlign = 'left';
-    y += lineH;
 
-    for (const key of circuitKeys) {
-      const c = schedule.circuits[key];
-      ctx.font = `700 ${Math.round(10.5 * dpr)}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = accent;
-      ctx.fillText(key, innerX, y);
-      ctx.fillStyle = textPrimary;
-      ctx.font = `400 ${Math.round(10.5 * dpr)}px "JetBrains Mono", monospace`;
-      ctx.fillText(String(c.points), innerX + Math.round(64 * dpr), y);
-      ctx.textAlign = 'right';
-      ctx.fillText(`${c.va} VA`, innerRight - Math.round(74 * dpr), y);
-      ctx.fillText(`${(c.va / 127).toFixed(1)} A`, innerRight, y);
-      ctx.textAlign = 'left';
-      y += lineH;
-    }
+    ctx.fillStyle = textPrimary;
+    ctx.font = '700 16px Inter, system-ui, sans-serif';
+    const titleMaxW = Math.max(160, totalW - pad * 2 - summaryWidth - 56);
+    drawClippedText(title, pad + 18, fy + pad + 34, titleMaxW);
   }
 
-  y += sectionGap;
-  ctx.strokeStyle = borderCol;
-  ctx.beginPath();
-  ctx.moveTo(innerX, y - Math.round(10 * dpr));
-  ctx.lineTo(innerRight, y - Math.round(10 * dpr));
-  ctx.stroke();
+  // Multi-column body
+  const colsTop = fy + pad + headerBarH + 22;
+  layout.columns.forEach((col, ci) => {
+    const cx = pad + ci * (colW + colGap);
+    let y = colsTop;
 
-  // Bill of Materials section
-  ctx.fillStyle = textMuted;
-  ctx.font = `700 ${Math.round(10 * dpr)}px Inter, system-ui, sans-serif`;
-  ctx.fillText('LISTA DE MATERIAIS', innerX, y);
-  y += lineH;
+    if (ci > 0) {
+      ctx.strokeStyle = dividerCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx - colGap / 2, colsTop - 4);
+      ctx.lineTo(cx - colGap / 2, fy + layout.footerH - pad);
+      ctx.stroke();
+    }
 
-  if (bomRows.length === 0) {
-    ctx.fillStyle = textMuted;
-    ctx.font = `400 ${Math.round(11 * dpr)}px Inter, system-ui, sans-serif`;
-    ctx.fillText('Nenhum componente elétrico na planta.', innerX, y);
-  } else {
-    for (const row of bomRows) {
-      if (row.isHeading) {
-        ctx.fillStyle = accent;
-        ctx.font = `700 ${Math.round(10 * dpr)}px Inter, system-ui, sans-serif`;
-        drawClippedText(row.text, innerX, y, panelWidth - pad * 2);
-      } else {
-        ctx.fillStyle = textPrimary;
-        ctx.font = `400 ${Math.round(11 * dpr)}px Inter, system-ui, sans-serif`;
-        drawClippedText(row.text, innerX, y, maxTextW);
-        if (row.qty) {
-          ctx.fillStyle = accent;
-          ctx.font = `700 ${Math.round(11 * dpr)}px "JetBrains Mono", monospace`;
+    for (const block of col.blocks) {
+      if (block.type === 'circuits') {
+        ctx.fillStyle = textMuted;
+        ctx.font = '700 11.5px Inter, system-ui, sans-serif';
+        ctx.fillText('CIRCUITOS (QUADRO)', cx, y + 12);
+        y += 28;
+
+        if (block.circuitKeys.length === 0) {
+          ctx.fillStyle = textMuted;
+          ctx.font = '400 13px Inter, system-ui, sans-serif';
+          ctx.fillText('Nenhum circuito definido.', cx, y);
+          y += lineH + blockGap;
+        } else {
+          ctx.fillStyle = bgCard;
+          ctx.fillRect(cx, y - 14, colW, 22);
+          ctx.fillStyle = textMuted;
+          ctx.font = '700 11.5px "JetBrains Mono", monospace';
+          ctx.fillText('CIRC', cx + 6, y);
+          ctx.fillText('PTS', cx + 70, y);
           ctx.textAlign = 'right';
-          ctx.fillText(row.qty, innerRight, y);
+          ctx.fillText('POTÊNCIA', cx + colW - 82, y);
+          ctx.fillText('I (127V)', cx + colW - 6, y);
           ctx.textAlign = 'left';
+          y += 24;
+
+          for (const key of block.circuitKeys) {
+            const c = schedule.circuits[key];
+            ctx.fillStyle = accent;
+            ctx.font = '700 12.5px "JetBrains Mono", monospace';
+            ctx.fillText(key, cx + 6, y);
+            ctx.fillStyle = textPrimary;
+            ctx.font = '400 12.5px "JetBrains Mono", monospace';
+            ctx.fillText(String(c.points), cx + 70, y);
+            ctx.textAlign = 'right';
+            ctx.fillText(`${c.va} VA`, cx + colW - 82, y);
+            ctx.fillText(`${(c.va / 127).toFixed(1)} A`, cx + colW - 6, y);
+            ctx.textAlign = 'left';
+            y += 24;
+          }
+          y += blockGap + 4;
         }
+      } else if (block.type === 'empty-bom') {
+        ctx.fillStyle = textMuted;
+        ctx.font = '700 11.5px Inter, system-ui, sans-serif';
+        ctx.fillText(block.heading, cx, y + 12);
+        y += 28;
+        ctx.fillStyle = textMuted;
+        ctx.font = '400 13px Inter, system-ui, sans-serif';
+        ctx.fillText(block.message, cx, y);
+        y += lineH + blockGap;
+      } else {
+        ctx.fillStyle = block.isRoom ? accent : textMuted;
+        ctx.font = '700 11.5px Inter, system-ui, sans-serif';
+        drawClippedText(block.heading, cx, y + 12, colW);
+        y += 26;
+
+        for (const item of block.items) {
+          ctx.fillStyle = textPrimary;
+          ctx.font = '400 13px Inter, system-ui, sans-serif';
+          item.lines.forEach((line, li) => {
+            ctx.fillText(line, cx, y + li * lineH);
+          });
+          ctx.fillStyle = accent;
+          ctx.font = '700 13px "JetBrains Mono", monospace';
+          ctx.textAlign = 'right';
+          ctx.fillText(item.qty, cx + colW, y);
+          ctx.textAlign = 'left';
+          y += item.lines.length * lineH + 4;
+        }
+        y += blockGap;
       }
-      y += lineH;
     }
-  }
+  });
 
   return out;
 }
