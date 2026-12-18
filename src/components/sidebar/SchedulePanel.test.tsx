@@ -16,7 +16,7 @@ describe('SchedulePanel', () => {
       STORAGE_KEY,
       JSON.stringify({
         ...EMPTY_PROJECT_STATE,
-        texts: [normalizeText({ id: 't1', x: 50, y: 50, label: 'KITCHEN' })],
+        texts: [normalizeText({ id: 't1', x: 50, y: 50, label: 'COZINHA' })],
         symbols: [
           normalizeSymbol({
             id: 'l1',
@@ -47,12 +47,12 @@ describe('SchedulePanel', () => {
     expect(screen.getByText('1370 VA')).toBeInTheDocument();
     expect(screen.getByText('10.0 A')).toBeInTheDocument();
 
-    await user.click(screen.getByText('Ceiling Light Point'));
+    await user.click(screen.getByText('Ponto de Luz no Teto'));
     expect(setSelectedItems).toHaveBeenCalledWith([{ id: 'l1', kind: 'symbol' }]);
-    expect(showToast).toHaveBeenCalledWith('1 item(s) selected');
+    expect(showToast).toHaveBeenCalledWith('1 item(ns) selecionado(s)');
 
-    await user.click(screen.getByLabelText('By room'));
-    expect(screen.getByText('KITCHEN')).toBeInTheDocument();
+    await user.click(screen.getByLabelText('Por cômodo'));
+    expect(screen.getByText('COZINHA')).toBeInTheDocument();
   });
 
   it('shows empty states when the project has no circuits or materials', async () => {
@@ -66,10 +66,10 @@ describe('SchedulePanel', () => {
       </ProjectProvider>
     );
 
-    expect(screen.getByText('No circuits yet')).toBeInTheDocument();
-    expect(screen.getByText('No materials yet')).toBeInTheDocument();
+    expect(screen.getByText('Nenhum circuito definido')).toBeInTheDocument();
+    expect(screen.getByText('Nenhum material na planta')).toBeInTheDocument();
 
-    await user.click(screen.getByLabelText('By room'));
-    expect(screen.getByText('No materials yet')).toBeInTheDocument();
+    await user.click(screen.getByLabelText('Por cômodo'));
+    expect(screen.getByText('Nenhum material na planta')).toBeInTheDocument();
   });
 });

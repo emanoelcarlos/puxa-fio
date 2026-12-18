@@ -20,6 +20,7 @@ export interface ViewportState {
 export type DragHandle =
   | { type: 'move' }
   | { type: 'label'; symbolId: string }
+  | { type: 'conduit-label'; conduitId: string }
   | { type: 'rotate'; symbolId: string }
   | { type: 'conduit-control'; conduitId: string }
   | { type: 'conduit-p1'; conduitId: string }

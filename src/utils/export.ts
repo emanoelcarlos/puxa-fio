@@ -1,6 +1,7 @@
 import { UNASSIGNED_ROOM } from '../constants/editor';
 import type { ViewportState } from '../types/editor';
 import type { ProjectDocument } from '../types/project';
+import { getConduitLabelPos } from './geometry';
 import { computeScheduleAndBom } from './schedule';
 
 function escapeXml(value: string): string {
@@ -121,13 +122,13 @@ function buildBomCanvas(
   // Header
   ctx.fillStyle = textPrimary;
   ctx.font = `700 ${Math.round(14 * dpr)}px Inter, system-ui, sans-serif`;
-  drawClippedText(doc.projectName || 'Electrical Project', innerX, y, panelWidth - pad * 2);
+  drawClippedText(doc.projectName || 'Projeto Elétrico', innerX, y, panelWidth - pad * 2);
   y += Math.round(18 * dpr);
 
   ctx.fillStyle = accent;
   ctx.font = `700 ${Math.round(11 * dpr)}px "JetBrains Mono", monospace`;
   ctx.fillText(
-    `Total: ${schedule.totalVA} VA  |  Lights: ${schedule.lights}  |  Outlets: ${schedule.outlets}`,
+    `Total: ${schedule.totalVA} VA  |  Luz: ${schedule.lights}  |  Tomadas: ${schedule.outlets}`,
     innerX,
     y
   );
@@ -135,7 +136,7 @@ function buildBomCanvas(
 
   ctx.fillStyle = textMuted;
   ctx.font = `500 ${Math.round(10 * dpr)}px "JetBrains Mono", monospace`;
-  ctx.fillText(`Conduits: ${schedule.conduitMeters.toFixed(1)} m`, innerX, y);
+  ctx.fillText(`Eletrodutos: ${schedule.conduitMeters.toFixed(1)} m`, innerX, y);
   y += Math.round(14 * dpr);
 
   ctx.strokeStyle = borderCol;
@@ -148,13 +149,13 @@ function buildBomCanvas(
   // Circuits section
   ctx.fillStyle = textMuted;
   ctx.font = `700 ${Math.round(10 * dpr)}px Inter, system-ui, sans-serif`;
-  ctx.fillText('CIRCUITS (PANEL)', innerX, y);
+  ctx.fillText('CIRCUITOS (QUADRO)', innerX, y);
   y += lineH;
 
   if (circuitKeys.length === 0) {
     ctx.fillStyle = textMuted;
     ctx.font = `400 ${Math.round(11 * dpr)}px Inter, system-ui, sans-serif`;
-    ctx.fillText('No circuits defined.', innerX, y);
+    ctx.fillText('Nenhum circuito definido.', innerX, y);
     y += lineH;
   } else {
     ctx.fillStyle = textMuted;
@@ -162,7 +163,7 @@ function buildBomCanvas(
     ctx.fillText('CIRC', innerX, y);
     ctx.fillText('PTS', innerX + Math.round(64 * dpr), y);
     ctx.textAlign = 'right';
-    ctx.fillText('POWER', innerRight - Math.round(74 * dpr), y);
+    ctx.fillText('POTÊNCIA', innerRight - Math.round(74 * dpr), y);
     ctx.fillText('I (127V)', innerRight, y);
     ctx.textAlign = 'left';
     y += lineH;
@@ -193,13 +194,13 @@ function buildBomCanvas(
   // Bill of Materials section
   ctx.fillStyle = textMuted;
   ctx.font = `700 ${Math.round(10 * dpr)}px Inter, system-ui, sans-serif`;
-  ctx.fillText('BILL OF MATERIALS', innerX, y);
+  ctx.fillText('LISTA DE MATERIAIS', innerX, y);
   y += lineH;
 
   if (bomRows.length === 0) {
     ctx.fillStyle = textMuted;
     ctx.font = `400 ${Math.round(11 * dpr)}px Inter, system-ui, sans-serif`;
-    ctx.fillText('No electrical components on the plan.', innerX, y);
+    ctx.fillText('Nenhum componente elétrico na planta.', innerX, y);
   } else {
     for (const row of bomRows) {
       if (row.isHeading) {
@@ -236,7 +237,7 @@ export function exportCanvasPng(
       : canvas;
 
   targetCanvas.toBlob((blob) => {
-    if (blob) downloadBlob(blob, 'electrical-floor-plan.png');
+    if (blob) downloadBlob(blob, 'planta-eletrica.png');
     onDone();
   });
 }
@@ -264,6 +265,12 @@ export function exportProjectSvg(
     lines.push(
       `<path d="M ${conduit.x1} ${conduit.y1} Q ${conduit.cx} ${conduit.cy} ${conduit.x2} ${conduit.y2}" fill="none" stroke="#0284c7" stroke-width="1.8"/>`
     );
+    const labelPos = getConduitLabelPos(conduit);
+    if (conduit.circuit && labelPos) {
+      lines.push(
+        `<text x="${labelPos.x}" y="${labelPos.y}" font-size="9.5" font-weight="600" fill="#0284c7">${escapeXml(conduit.circuit)}</text>`
+      );
+    }
   }
   for (const sym of doc.symbols) {
     lines.push(
@@ -280,13 +287,13 @@ export function exportProjectSvg(
 
   downloadBlob(
     new Blob([lines.join('')], { type: 'image/svg+xml;charset=utf-8' }),
-    'electrical-floor-plan.svg'
+    'planta-eletrica.svg'
   );
 }
 
 export function exportProjectJson(doc: ProjectDocument): void {
   downloadBlob(
     new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }),
-    'puxafio-project.json'
+    'puxafio-projeto.json'
   );
 }

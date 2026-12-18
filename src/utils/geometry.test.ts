@@ -5,10 +5,12 @@ import {
   distToSegment,
   expandSelectionWithGroups,
   getAllLayeredItems,
+  getConduitLabelPos,
   getRotateHandlePos,
   getSymbolLabelText,
   getWallDoorCuts,
   getWallOffsetForSymbol,
+  hitTestAnyConduitLabel,
   hitTestElements,
   hitTestSelectedHandle,
   snapPointToGrid,
@@ -119,6 +121,21 @@ describe('geometry utilities', () => {
       type: 'conduit-control',
       conduitId: 'c1',
     });
+
+    const labelPos = getConduitLabelPos(cond)!;
+    expect(
+      hitTestSelectedHandle(doc, [{ id: 'c1', kind: 'conduit' }], {
+        x: labelPos.x + 4,
+        y: labelPos.y - 4,
+      })
+    ).toEqual({
+      type: 'conduit-label',
+      conduitId: 'c1',
+    });
+
+    expect(
+      hitTestAnyConduitLabel(doc, { x: labelPos.x + 4, y: labelPos.y - 4 })?.id
+    ).toBe('c1');
 
     expect(expandSelectionWithGroups(doc, { id: 's1', kind: 'symbol' })).toEqual([
       { id: 's1', kind: 'symbol' },

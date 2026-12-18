@@ -284,7 +284,7 @@ function EditorWorkspace() {
         .filter((g) => g.members.length > 1),
     }));
     setSelectedItems([]);
-    showToast('Element(s) deleted');
+    showToast('Elemento(s) excluído(s)');
   }, [selectedItems, commit, showToast]);
 
   const rotateSelected = useCallback(
@@ -316,14 +316,14 @@ function EditorWorkspace() {
 
   const groupSelected = useCallback(() => {
     if (selectedItems.length < 2) {
-      showToast('Select 2 or more items to group');
+      showToast('Selecione 2 ou mais itens para agrupar');
       return;
     }
     commit((d) => ({
       ...d,
       groups: [...d.groups, { id: uid('grp'), members: selectedItems.map((i) => ({ ...i })) }],
     }));
-    showToast('Items grouped');
+    showToast('Itens agrupados');
   }, [selectedItems, commit, showToast]);
 
   const ungroupSelected = useCallback(() => {
@@ -332,7 +332,7 @@ function EditorWorkspace() {
       ...d,
       groups: d.groups.filter((g) => !g.members.some((m) => keys.has(`${m.kind}:${m.id}`))),
     }));
-    showToast('Group dissolved');
+    showToast('Grupo desfeito');
   }, [selectedItems, commit, showToast]);
 
   const changeSelectedLayer = useCallback(
@@ -412,9 +412,9 @@ function EditorWorkspace() {
         commit(normalizeProjectDocument(data));
         pendingFitRef.current = true;
         setSelectedItems([]);
-        showToast('JSON project loaded');
+        showToast('Projeto JSON carregado');
       } catch {
-        showToast('Failed to read JSON file');
+        showToast('Falha ao ler o arquivo JSON');
       }
     };
     reader.readAsText(file);
@@ -443,7 +443,7 @@ function EditorWorkspace() {
         imageCacheRef.current[item.id] = img;
         commit((d) => ({ ...d, images: [...d.images, item] }));
         setSelectedItems([{ id: item.id, kind: 'image' }]);
-        showToast('Reference image inserted');
+        showToast('Imagem de referência inserida');
       };
       img.src = dataUrl;
     };
@@ -461,7 +461,6 @@ function EditorWorkspace() {
         onToggleRight={() =>
           window.innerWidth < 1024 ? setRightOpenMobile((v) => !v) : setRightHiddenDesktop((v) => !v)
         }
-        onFitToScreen={fitToScreen}
         onOpenExport={() => setExportOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onTriggerImage={() => imageInputRef.current?.click()}
@@ -492,13 +491,13 @@ function EditorWorkspace() {
             commit({ ...EMPTY_PROJECT_STATE });
             setSelectedItems([]);
             imageCacheRef.current = {};
-            showToast('Drawing canvas cleared');
+            showToast('Área de desenho limpa');
           }}
           onLoadExample={() => {
             commit(createDefaultExampleProject());
             pendingFitRef.current = true;
             setSelectedItems([]);
-            showToast('Sample floor plan loaded');
+            showToast('Planta de exemplo carregada');
           }}
         />
 
@@ -583,7 +582,9 @@ function EditorWorkspace() {
             () => {
               setExportOpen(false);
               showToast(
-                includeBomPng ? 'PNG image exported with bill of materials' : 'PNG image exported'
+                includeBomPng
+                  ? 'Imagem PNG exportada com lista de materiais'
+                  : 'Imagem PNG exportada'
               );
             },
             { doc, includeBom: includeBomPng, isDark }
@@ -598,12 +599,12 @@ function EditorWorkspace() {
             canvas?.clientHeight || 700
           );
           setExportOpen(false);
-          showToast('SVG file exported');
+          showToast('Arquivo SVG exportado');
         }}
         onExportJson={() => {
           exportProjectJson(doc);
           setExportOpen(false);
-          showToast('JSON project saved');
+          showToast('Projeto JSON salvo');
         }}
       />
 

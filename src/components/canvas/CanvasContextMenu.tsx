@@ -44,7 +44,7 @@ export function CanvasContextMenu({
   return (
     <div
       style={{ left: position.x, top: position.y }}
-      className="fixed z-50 min-w-[195px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 text-xs"
+      className="fixed z-50 min-w-[205px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 text-xs"
     >
       <button
         type="button"
@@ -52,7 +52,7 @@ export function CanvasContextMenu({
         onClick={() => run(() => onRotate(45))}
         className={`${itemClass} flex justify-between`}
       >
-        <span>Rotate 45°</span>
+        <span>Rotacionar 45°</span>
         <span className="font-mono text-slate-400">R</span>
       </button>
       <button
@@ -61,7 +61,7 @@ export function CanvasContextMenu({
         onClick={() => run(() => onFlip('horizontal'))}
         className={`${itemClass} flex justify-between`}
       >
-        <span>Flip Horizontal</span>
+        <span>Espelhar Horizontal</span>
         <span className="font-mono text-slate-400">H</span>
       </button>
       <button
@@ -70,7 +70,7 @@ export function CanvasContextMenu({
         onClick={() => run(() => onFlip('vertical'))}
         className={`${itemClass} flex justify-between`}
       >
-        <span>Flip Vertical</span>
+        <span>Espelhar Vertical</span>
         <span className="font-mono text-slate-400">Y</span>
       </button>
 
@@ -82,7 +82,7 @@ export function CanvasContextMenu({
         onClick={() => run(onGroup)}
         className={itemClass}
       >
-        Group Selection
+        Agrupar Seleção
       </button>
       <button
         type="button"
@@ -90,7 +90,7 @@ export function CanvasContextMenu({
         onClick={() => run(onUngroup)}
         className={itemClass}
       >
-        Ungroup
+        Desagrupar
       </button>
       <button
         type="button"
@@ -98,7 +98,7 @@ export function CanvasContextMenu({
         onClick={() => run(() => onChangeLayer('top'))}
         className={itemClass}
       >
-        Bring to Front
+        Trazer para Frente
       </button>
       <button
         type="button"
@@ -106,7 +106,7 @@ export function CanvasContextMenu({
         onClick={() => run(() => onChangeLayer('bottom'))}
         className={itemClass}
       >
-        Send to Back
+        Enviar para Trás
       </button>
 
       <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
@@ -116,7 +116,7 @@ export function CanvasContextMenu({
         onClick={() => run(onFitToScreen)}
         className={itemClass}
       >
-        Fit Plan to Screen
+        Centralizar Planta
       </button>
       <button
         type="button"
@@ -124,7 +124,7 @@ export function CanvasContextMenu({
         onClick={() => run(onDelete)}
         className="w-full px-3 py-1.5 text-left text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent transition"
       >
-        Delete Selected
+        Excluir Selecionados
       </button>
     </div>
   );

@@ -21,8 +21,8 @@ describe('PropertiesPanel', () => {
       </ProjectProvider>
     );
 
-    expect(screen.getByText('No element selected')).toBeInTheDocument();
-    expect(screen.getByText('Useful shortcuts:')).toBeInTheDocument();
+    expect(screen.getByText('Nenhum elemento selecionado')).toBeInTheDocument();
+    expect(screen.getByText('Atalhos úteis:')).toBeInTheDocument();
   });
 
   it('edits single symbol properties and multi-gang switch sections', async () => {
@@ -55,11 +55,11 @@ describe('PropertiesPanel', () => {
       </ProjectProvider>
     );
 
-    expect(screen.getByText('Single-Pole Switch (1S)')).toBeInTheDocument();
-    expect(screen.getByText('Switches / Gangs (1)')).toBeInTheDocument();
+    expect(screen.getByText('Interruptor Simples (1S)')).toBeInTheDocument();
+    expect(screen.getByText('Teclas / Seções (1)')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '+ Gang' }));
-    expect(screen.getByText('Switches / Gangs (2)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '+ Tecla' }));
+    expect(screen.getByText('Teclas / Seções (2)')).toBeInTheDocument();
   });
 
   it('renders empty state when selectedItems holds a stale ID', () => {
@@ -78,7 +78,7 @@ describe('PropertiesPanel', () => {
       </ProjectProvider>
     );
 
-    expect(screen.getByText('No element selected')).toBeInTheDocument();
+    expect(screen.getByText('Nenhum elemento selecionado')).toBeInTheDocument();
   });
 
   it('renders multi-selection actions and invokes callbacks', async () => {
@@ -113,11 +113,11 @@ describe('PropertiesPanel', () => {
       </ProjectProvider>
     );
 
-    expect(screen.getByText('2 elements selected')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Group (Ctrl+G)' }));
+    expect(screen.getByText('2 elementos selecionados')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Agrupar (Ctrl+G)' }));
     expect(onGroup).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByTitle('Delete (Del)'));
+    await user.click(screen.getByTitle('Excluir (Del)'));
     expect(onDeleteSelected).toHaveBeenCalledTimes(1);
   });
 });

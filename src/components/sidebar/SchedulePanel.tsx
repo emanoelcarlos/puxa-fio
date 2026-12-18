@@ -36,7 +36,7 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
           : s
       ),
     }));
-    showToast(`Item(s) moved to ${targetRoom}`);
+    showToast(`Item(ns) movido(s) para ${targetRoom}`);
     setDragPayload(null);
   };
 
@@ -44,7 +44,7 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
     <div className="space-y-4">
       <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold">Electrical Summary</h2>
+          <h2 className="text-xs font-bold">Resumo Elétrico</h2>
           <span className="font-mono text-xs font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C]">
             {schedule.totalVA} VA
           </span>
@@ -52,28 +52,30 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
         <div className="grid grid-cols-3 pt-1 text-center divide-x divide-slate-200 dark:divide-slate-700">
           <div className="px-2 py-1">
             <div className="font-mono font-bold text-sm tabular-nums">{schedule.lights}</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Lighting</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Iluminação</div>
           </div>
           <div className="px-2 py-1">
             <div className="font-mono font-bold text-sm tabular-nums">{schedule.outlets}</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Outlets</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Tomadas</div>
           </div>
           <div className="px-2 py-1">
             <div className="font-mono font-bold text-sm tabular-nums">{schedule.conduitMeters.toFixed(1)}m</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Conduits</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Eletrodutos</div>
           </div>
         </div>
       </div>
 
       <div>
         <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-          Circuits (Panel)
+          Circuitos (Quadro)
         </h2>
         {circuitKeys.length === 0 ? (
           <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-center">
-            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No circuits yet</p>
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              Nenhum circuito definido
+            </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Place lights, outlets, or loads with a circuit tag to calculate panel demand.
+              Insira luminárias, tomadas ou cargas com circuito para calcular a demanda do quadro.
             </p>
           </div>
         ) : (
@@ -83,7 +85,7 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
                 <tr>
                   <th className="py-1.5 px-2">Circ.</th>
                   <th className="py-1.5 px-2">Pts</th>
-                  <th className="py-1.5 px-2 text-right">Power</th>
+                  <th className="py-1.5 px-2 text-right">Potência</th>
                   <th className="py-1.5 px-2 text-right">I (127V)</th>
                 </tr>
               </thead>
@@ -110,7 +112,7 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
       <div>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Bill of Materials
+            Lista de Materiais
           </h2>
           <label className="flex items-center gap-1.5 text-[11px] font-medium cursor-pointer select-none">
             <input
@@ -119,16 +121,18 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
               onChange={(e) => commit((d) => ({ ...d, bomByRoom: e.target.checked }))}
               className="rounded accent-[#EA580C]"
             />
-            <span>By room</span>
+            <span>Por cômodo</span>
           </label>
         </div>
 
         {doc.bomByRoom ? (
           visibleRooms.length === 0 ? (
             <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-center">
-              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No materials yet</p>
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Nenhum material na planta
+              </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Add NBR symbols and room labels on the plan to generate the room-by-room list.
+                Adicione símbolos NBR e rótulos de cômodo para gerar a lista por ambiente.
               </p>
             </div>
           ) : (
@@ -147,11 +151,11 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
                   >
                     <div className="text-[11px] font-bold uppercase tracking-wider text-[#C2410C] dark:text-[#FB923C] px-1 flex justify-between">
                       <span>{room}</span>
-                      <span className="text-[10px] font-normal text-slate-400">drop here</span>
+                      <span className="text-[10px] font-normal text-slate-400">solte aqui</span>
                     </div>
                     {roomItems.length === 0 ? (
                       <p className="px-2 py-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        No electrical items in this room
+                        Nenhum item elétrico neste cômodo
                       </p>
                     ) : (
                       <ul className="space-y-1">
@@ -165,7 +169,7 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
                                 .filter((s) => getBomItemLabel(s) === name && getSymbolRoomName(s, doc.texts) === room)
                                 .map((s) => ({ id: s.id, kind: 'symbol' }));
                               setSelectedItems(matched);
-                              showToast(`${matched.length} item(s) selected`);
+                              showToast(`${matched.length} item(ns) selecionado(s)`);
                             }}
                             className="flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-[#EA580C]/10 cursor-pointer transition"
                           >
@@ -185,9 +189,11 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
           )
         ) : bomEntries.length === 0 ? (
           <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-center">
-            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No materials yet</p>
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              Nenhum material na planta
+            </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Place symbols from the left catalog to populate the bill of materials.
+              Insira símbolos do catálogo à esquerda para preencher a lista de materiais.
             </p>
           </div>
         ) : (
@@ -200,7 +206,7 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
                     .filter((s) => getBomItemLabel(s) === name)
                     .map((s) => ({ id: s.id, kind: 'symbol' }));
                   setSelectedItems(matched);
-                  showToast(`${matched.length} item(s) selected`);
+                  showToast(`${matched.length} item(ns) selecionado(s)`);
                 }}
                 className="flex items-center justify-between py-1.5 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-[#EA580C]/10 cursor-pointer transition"
               >

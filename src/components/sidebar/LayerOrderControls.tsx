@@ -5,16 +5,16 @@ interface LayerOrderControlsProps {
 }
 
 const LAYER_OPTIONS: Array<[LayerDirection, string]> = [
-  ['bottom', 'Back'],
-  ['down', 'Down'],
-  ['up', 'Up'],
-  ['top', 'Front'],
+  ['bottom', 'Fundo'],
+  ['down', 'Descer'],
+  ['up', 'Subir'],
+  ['top', 'Frente'],
 ];
 
 export function LayerOrderControls({ onChangeLayer }: LayerOrderControlsProps) {
   return (
     <div className="space-y-1.5">
-      <p className="text-[11px] text-slate-500 dark:text-slate-400">Layer Order</p>
+      <p className="text-[11px] text-slate-500 dark:text-slate-400">Ordem das Camadas</p>
       <div className="grid grid-cols-4 gap-1">
         {LAYER_OPTIONS.map(([dir, label]) => (
           <button

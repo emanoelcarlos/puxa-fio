@@ -21,21 +21,21 @@ describe('LeftSidebar', () => {
       />
     );
 
-    expect(screen.getByText('Ceiling Light Point')).toBeInTheDocument();
+    expect(screen.getByText('Ponto de Luz no Teto')).toBeInTheDocument();
 
-    const searchInput = screen.getByPlaceholderText(/Filter symbols/i);
+    const searchInput = screen.getByPlaceholderText(/Filtrar símbolos/i);
     await user.type(searchInput, '3-Way');
 
-    expect(screen.getByText('3-Way Switch (Parallel)')).toBeInTheDocument();
-    expect(screen.queryByText('Ceiling Light Point')).not.toBeInTheDocument();
+    expect(screen.getByText('Interruptor Paralelo (3-Way)')).toBeInTheDocument();
+    expect(screen.queryByText('Ponto de Luz no Teto')).not.toBeInTheDocument();
 
-    await user.click(screen.getByText('3-Way Switch (Parallel)'));
+    await user.click(screen.getByText('Interruptor Paralelo (3-Way)'));
     expect(onAddSymbol).toHaveBeenCalledWith('switch_parallel');
 
-    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await user.click(screen.getByRole('button', { name: 'Limpar' }));
     expect(onClear).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole('button', { name: 'Load Sample' }));
+    await user.click(screen.getByRole('button', { name: 'Carregar Exemplo' }));
     expect(onLoadExample).toHaveBeenCalledTimes(1);
   });
 
@@ -53,11 +53,11 @@ describe('LeftSidebar', () => {
       />
     );
 
-    const searchInput = screen.getByPlaceholderText(/Filter symbols/i);
+    const searchInput = screen.getByPlaceholderText(/Filtrar símbolos/i);
     await user.type(searchInput, 'nonexistent-xyz');
 
-    expect(screen.getByText(/No symbols match/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Clear filter' }));
-    expect(screen.getByText('Ceiling Light Point')).toBeInTheDocument();
+    expect(screen.getByText(/Nenhum símbolo encontrado/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Limpar filtro' }));
+    expect(screen.getByText('Ponto de Luz no Teto')).toBeInTheDocument();
   });
 });

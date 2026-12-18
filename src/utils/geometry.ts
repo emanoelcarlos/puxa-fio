@@ -1,7 +1,7 @@
 import { PIXELS_PER_METER } from '../constants/editor';
 import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type { DragHandle, LayeredItem, Point2D } from '../types/editor';
-import type { ProjectDocument, SelectionRef, SymbolItem, WallItem } from '../types/project';
+import type { ConduitItem, ProjectDocument, SelectionRef, SymbolItem, WallItem } from '../types/project';
 import { isOutletSymbol } from './normalize';
 
 export interface WallSnapResult {
@@ -157,6 +157,53 @@ export function hitTestSymbolLabel(
   );
 }
 
+export function getConduitLabelPos(conduit: ConduitItem): Point2D | null {
+  const text = (conduit.circuit || '').trim();
+  if (!text) return null;
+  const mx = 0.25 * conduit.x1 + 0.5 * conduit.cx + 0.25 * conduit.x2;
+  const my = 0.25 * conduit.y1 + 0.5 * conduit.cy + 0.25 * conduit.y2;
+  return {
+    x: mx + 6 + (conduit.labelOffsetX || 0),
+    y: my - 10 + (conduit.labelOffsetY || 0),
+  };
+}
+
+export function getConduitLabelBounds(conduit: ConduitItem): LabelBounds | null {
+  const text = (conduit.circuit || '').trim();
+  const pos = getConduitLabelPos(conduit);
+  if (!text || !pos) return null;
+
+  // Approximate monospace glyph width at 9.5px JetBrains Mono (~6.0px/char).
+  const width = Math.max(16, text.length * 6.0);
+  return {
+    x: pos.x - 4,
+    y: pos.y - 11,
+    width: width + 8,
+    height: 15,
+  };
+}
+
+export function hitTestConduitLabel(conduit: ConduitItem, worldPt: Point2D): boolean {
+  const bounds = getConduitLabelBounds(conduit);
+  if (!bounds) return false;
+  return (
+    worldPt.x >= bounds.x &&
+    worldPt.x <= bounds.x + bounds.width &&
+    worldPt.y >= bounds.y &&
+    worldPt.y <= bounds.y + bounds.height
+  );
+}
+
+export function hitTestAnyConduitLabel(doc: ProjectDocument, worldPt: Point2D): ConduitItem | null {
+  for (let i = doc.conduits.length - 1; i >= 0; i--) {
+    const cond = doc.conduits[i];
+    if (hitTestConduitLabel(cond, worldPt)) {
+      return cond;
+    }
+  }
+  return null;
+}
+
 export function hitTestSelectedHandle(
   doc: ProjectDocument,
   selectedItems: SelectionRef[],
@@ -193,6 +240,9 @@ export function hitTestSelectedHandle(
     }
     if (Math.hypot(worldPt.x - cond.x2, worldPt.y - cond.y2) <= 9) {
       return { type: 'conduit-p2', conduitId: cond.id };
+    }
+    if (hitTestConduitLabel(cond, worldPt)) {
+      return { type: 'conduit-label', conduitId: cond.id };
     }
   }
 

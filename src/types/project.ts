@@ -79,6 +79,8 @@ export interface ConduitItem {
   gauge: string;
   wires: ConduitWires;
   color: string;
+  labelOffsetX: number;
+  labelOffsetY: number;
   zIndex?: number;
 }
 

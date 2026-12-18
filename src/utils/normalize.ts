@@ -164,6 +164,8 @@ export function normalizeConduit(raw: RawConduitInput): ConduitItem {
       ground: Number(raw.wires?.ground) || 0,
       returnW: Number(raw.wires?.returnW) || 0,
     },
+    labelOffsetX: typeof raw.labelOffsetX === 'number' && !Number.isNaN(raw.labelOffsetX) ? raw.labelOffsetX : 0,
+    labelOffsetY: typeof raw.labelOffsetY === 'number' && !Number.isNaN(raw.labelOffsetY) ? raw.labelOffsetY : 0,
     zIndex: raw.zIndex,
   };
 }
@@ -175,7 +177,7 @@ export function normalizeText(raw: RawTextInput): RoomTextItem {
     id: raw.id || uid('txt'),
     x: Number(raw.x) || 0,
     y: Number(raw.y) || 0,
-    label: String(raw.label ?? raw.text ?? raw.name ?? 'ROOM').toUpperCase(),
+    label: String(raw.label ?? raw.text ?? raw.name ?? 'AMBIENTE').toUpperCase(),
     area: raw.area ?? '',
     color: raw.color ?? '',
     fontSize: Number(raw.fontSize) || 11,

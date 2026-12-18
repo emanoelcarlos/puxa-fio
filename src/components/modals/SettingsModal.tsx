@@ -15,47 +15,47 @@ export function SettingsModal({ open, onClose, isDark, onToggleTheme }: Settings
     <Modal
       open={open}
       onClose={onClose}
-      title="Editor Settings"
+      title="Configurações do Editor"
       footer={
         <button
           type="button"
           onClick={onClose}
           className="px-4 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition"
         >
-          Done
+          Concluir
         </button>
       }
     >
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-xs font-semibold">Interface Theme</div>
-            <div className="text-[11px] text-slate-500">Switch between light and dark mode</div>
+            <div className="text-xs font-semibold">Tema da Interface</div>
+            <div className="text-[11px] text-slate-500">Alternar entre modo claro e escuro</div>
           </div>
           <button
             type="button"
             onClick={onToggleTheme}
             className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition"
           >
-            {isDark ? 'Dark Mode' : 'Light Mode'}
+            {isDark ? 'Modo Escuro' : 'Modo Claro'}
           </button>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1">
-            <span className="text-xs font-semibold">Grid Step</span>
+            <span className="text-xs font-semibold">Passo da Grade</span>
             <select
               value={Number(doc.gridStepMeters).toFixed(2)}
               onChange={(e) => commit((d) => ({ ...d, gridStepMeters: Number(e.target.value) }))}
               className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
             >
-              <option value="0.10">0.10 m</option>
-              <option value="0.25">0.25 m</option>
-              <option value="0.50">0.50 m</option>
+              <option value="0.10">0,10 m</option>
+              <option value="0.25">0,25 m</option>
+              <option value="0.50">0,50 m</option>
             </select>
           </label>
           <label className="space-y-1">
-            <span className="text-xs font-semibold">Symbol Size</span>
+            <span className="text-xs font-semibold">Tamanho dos Símbolos</span>
             <select
               value={Number(doc.globalSymbolScale).toFixed(2)}
               onChange={(e) => commit((d) => ({ ...d, globalSymbolScale: Number(e.target.value) }))}
@@ -72,7 +72,7 @@ export function SettingsModal({ open, onClose, isDark, onToggleTheme }: Settings
 
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs font-semibold">
-            <span>Zoom Sensitivity</span>
+            <span>Sensibilidade do Zoom</span>
             <span className="font-mono text-[#C2410C] dark:text-[#FB923C]">
               {Math.round((doc.scrollSensitivity ?? 0.35) * 100)}%
             </span>

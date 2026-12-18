@@ -20,7 +20,7 @@ export function ExportModal({
   onExportJson,
 }: ExportModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Export Project">
+    <Modal open={open} onClose={onClose} title="Exportar Projeto">
       <div className="space-y-2.5">
         <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
           <button
@@ -29,8 +29,8 @@ export function ExportModal({
             className="w-full flex items-center justify-between text-left"
           >
             <div>
-              <div className="font-semibold text-xs">PNG Image (High Resolution)</div>
-              <div className="text-[11px] text-slate-500">Ready for printing or reports</div>
+              <div className="font-semibold text-xs">Imagem PNG (Alta Resolução)</div>
+              <div className="text-[11px] text-slate-500">Pronta para impressão ou relatórios</div>
             </div>
             <span className="font-mono text-xs px-2 py-1 rounded bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] font-bold">
               .PNG
@@ -43,7 +43,7 @@ export function ExportModal({
               onChange={(e) => setIncludeBomPng(e.target.checked)}
               className="rounded accent-[#EA580C]"
             />
-            <span>Include Bill of Materials in image</span>
+            <span>Incluir Lista de Materiais na imagem</span>
           </label>
         </div>
 
@@ -53,8 +53,8 @@ export function ExportModal({
           className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#EA580C] flex items-center justify-between text-left transition"
         >
           <div>
-            <div className="font-semibold text-xs">Scalable Vector Graphic</div>
-            <div className="text-[11px] text-slate-500">Ideal for CAD or Illustrator</div>
+            <div className="font-semibold text-xs">Gráfico Vetorial Escalável</div>
+            <div className="text-[11px] text-slate-500">Ideal para CAD ou Illustrator</div>
           </div>
           <span className="font-mono text-xs px-2 py-1 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 font-bold">
             .SVG
@@ -67,8 +67,8 @@ export function ExportModal({
           className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#EA580C] flex items-center justify-between text-left transition"
         >
           <div>
-            <div className="font-semibold text-xs">Save Project (.JSON)</div>
-            <div className="text-[11px] text-slate-500">Editable backup file</div>
+            <div className="font-semibold text-xs">Salvar Projeto (.JSON)</div>
+            <div className="text-[11px] text-slate-500">Arquivo editável de backup</div>
           </div>
           <span className="font-mono text-xs px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
             .JSON

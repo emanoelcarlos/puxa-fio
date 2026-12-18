@@ -5,10 +5,10 @@ import type { ProjectDocument, RoomTextItem, SymbolItem } from '../types/project
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol, isOutletSymbol } from './normalize';
 
 const SWITCH_SECTION_NAMES: Record<string, string> = {
-  simple: 'Single-Pole',
-  parallel: '3-Way',
-  inter: '4-Way',
-  bipolar: 'Double-Pole',
+  simple: 'Simples',
+  parallel: 'Paralelo',
+  inter: 'Intermediário',
+  bipolar: 'Bipolar',
 };
 
 export function getAutoSymbolRoomName(symbol: SymbolItem, texts: RoomTextItem[]): string {
@@ -20,7 +20,7 @@ export function getAutoSymbolRoomName(symbol: SymbolItem, texts: RoomTextItem[])
     const d = Math.hypot(symbol.x - t.x, symbol.y - t.y);
     if (d < bestDist) {
       bestDist = d;
-      bestRoom = String(t.label || 'ROOM').trim().toUpperCase();
+      bestRoom = String(t.label || 'AMBIENTE').trim().toUpperCase();
     }
   }
 
@@ -68,7 +68,7 @@ export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
   const bomByRoomMap: Record<string, Record<string, number>> = {};
 
   for (const t of doc.texts) {
-    const roomName = String(t.label || 'ROOM').trim().toUpperCase();
+    const roomName = String(t.label || 'AMBIENTE').trim().toUpperCase();
     if (roomName && !bomByRoomMap[roomName]) {
       bomByRoomMap[roomName] = {};
     }

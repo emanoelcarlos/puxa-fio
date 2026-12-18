@@ -7,7 +7,6 @@ import {
   AreaToolIcon,
   ConduitToolIcon,
   ExportIcon,
-  FitScreenIcon,
   ImageIcon,
   ImportIcon,
   LeftPanelIcon,
@@ -27,7 +26,6 @@ interface HeaderProps {
   setTool: (tool: EditorTool) => void;
   onToggleLeft: () => void;
   onToggleRight: () => void;
-  onFitToScreen: () => void;
   onOpenExport: () => void;
   onOpenSettings: () => void;
   onTriggerImage: () => void;
@@ -39,7 +37,6 @@ export function Header({
   setTool,
   onToggleLeft,
   onToggleRight,
-  onFitToScreen,
   onOpenExport,
   onOpenSettings,
   onTriggerImage,
@@ -75,7 +72,7 @@ export function Header({
         <button
           type="button"
           onClick={onToggleLeft}
-          title="Toggle NBR symbol catalog"
+          title="Alternar catálogo de símbolos NBR"
           className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 transition"
         >
           <LeftPanelIcon />
@@ -91,7 +88,7 @@ export function Header({
               <input
                 autoFocus
                 type="text"
-                aria-label="Project name"
+                aria-label="Nome do projeto"
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
                 onBlur={finishEdit}
@@ -107,7 +104,7 @@ export function Header({
             ) : (
               <span
                 onClick={() => setEditingName(true)}
-                title="Click to rename project"
+                title="Clique para renomear o projeto"
                 className="hidden sm:inline-block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:text-[#C2410C] dark:hover:text-[#FB923C] cursor-pointer truncate max-w-[150px] md:max-w-[190px] xl:max-w-[140px] 2xl:max-w-[210px] px-1 py-0.5 rounded hover:bg-[#FFF7ED] dark:hover:bg-slate-800 transition"
               >
                 {doc.projectName}
@@ -122,76 +119,76 @@ export function Header({
         <button
           type="button"
           onClick={() => setTool('select')}
-          title="Select, move, or edit elements (Shortcut: V)"
+          title="Selecionar, mover ou editar elementos (Atalho: V)"
           className={toolClass('select')}
         >
           <SelectToolIcon />
-          <span className="hidden sm:inline xl:hidden 2xl:inline">Select</span>
+          <span className="hidden sm:inline xl:hidden 2xl:inline">Selecionar</span>
         </button>
         <button
           type="button"
           onClick={() => setTool('pan')}
-          title="Pan the drawing canvas (Shortcut: Space)"
+          title="Mover visualização do canvas (Atalho: Espaço)"
           className={toolClass('pan')}
         >
           <PanToolIcon />
-          <span className="hidden sm:inline xl:hidden 2xl:inline">Pan</span>
+          <span className="hidden sm:inline xl:hidden 2xl:inline">Mover</span>
         </button>
         <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" />
         <button
           type="button"
           onClick={() => setTool('wall')}
-          title="Draw walls and partitions (Shortcut: W)"
+          title="Desenhar paredes e divisórias (Atalho: W)"
           className={toolClass('wall')}
         >
           <WallToolIcon />
-          <span className="hidden sm:inline">Wall</span>
+          <span className="hidden sm:inline">Parede</span>
         </button>
         <button
           type="button"
           onClick={() => setTool('conduit')}
-          title="Route conduits between electrical points (Shortcut: E)"
+          title="Traçar eletrodutos entre pontos elétricos (Atalho: E)"
           className={toolClass('conduit')}
         >
           <ConduitToolIcon />
-          <span className="hidden sm:inline">Conduit</span>
+          <span className="hidden sm:inline">Eletroduto</span>
         </button>
         <button
           type="button"
           onClick={() => setTool('text')}
-          title="Add room label (Shortcut: T)"
+          title="Inserir rótulo de cômodo (Atalho: T)"
           className={toolClass('text')}
         >
           <TextToolIcon />
-          <span className="hidden sm:inline">Room</span>
+          <span className="hidden sm:inline">Cômodo</span>
         </button>
         <button
           type="button"
           onClick={() => setTool('ruler')}
-          title="Measure linear distance in meters (Shortcut: M)"
+          title="Medir distância linear em metros (Atalho: M)"
           className={toolClass('ruler')}
         >
           <RulerToolIcon />
-          <span className="hidden md:inline">Ruler</span>
+          <span className="hidden md:inline">Régua</span>
         </button>
         <button
           type="button"
           onClick={() => setTool('area')}
-          title="Measure area in m² (Shortcut: A)"
+          title="Medir área em m² (Atalho: A)"
           className={toolClass('area')}
         >
           <AreaToolIcon />
-          <span className="hidden md:inline">Area</span>
+          <span className="hidden md:inline">Área</span>
         </button>
         <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" />
         <button
           type="button"
           onClick={onTriggerImage}
-          title="Import floor plan reference image"
+          title="Importar imagem de referência da planta"
           className="flex px-2 py-1.5 sm:py-1 rounded-lg text-xs font-medium items-center justify-center gap-1.5 shrink-0 whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition"
         >
           <ImageIcon />
-          <span className="hidden sm:inline xl:hidden 2xl:inline">Image</span>
+          <span className="hidden sm:inline xl:hidden 2xl:inline">Imagem</span>
         </button>
       </div>
 
@@ -201,7 +198,7 @@ export function Header({
           type="button"
           onClick={undo}
           disabled={!canUndo}
-          title="Undo (Ctrl+Z)"
+          title="Desfazer (Ctrl+Z)"
           className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-35 transition"
         >
           <UndoIcon />
@@ -210,41 +207,33 @@ export function Header({
           type="button"
           onClick={redo}
           disabled={!canRedo}
-          title="Redo (Ctrl+Y)"
+          title="Refazer (Ctrl+Y)"
           className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-35 transition"
         >
           <RedoIcon />
         </button>
         <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-800 mx-0.5" />
         <label
-          title="Open a saved project file (.JSON)"
+          title="Abrir um projeto salvo (.JSON)"
           className="p-1.5 sm:p-2 md:px-2.5 md:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
         >
           <ImportIcon />
-          <span className="hidden md:inline">Import</span>
+          <span className="hidden md:inline">Importar</span>
           <input type="file" accept=".json" onChange={onImportJson} className="hidden" />
         </label>
         <button
           type="button"
           onClick={onOpenExport}
-          title="Download plan as image (PNG/SVG) or project JSON"
+          title="Baixar planta como imagem (PNG/SVG) ou projeto JSON"
           className="p-1.5 sm:p-2 md:px-2.5 md:py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition"
         >
           <ExportIcon />
-          <span className="hidden md:inline">Export</span>
-        </button>
-        <button
-          type="button"
-          onClick={onFitToScreen}
-          title="Fit floor plan to screen"
-          className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
-        >
-          <FitScreenIcon />
+          <span className="hidden md:inline">Exportar</span>
         </button>
         <button
           type="button"
           onClick={onOpenSettings}
-          title="Editor Settings"
+          title="Configurações do editor"
           className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
         >
           <SettingsIcon />
@@ -252,7 +241,7 @@ export function Header({
         <button
           type="button"
           onClick={onToggleRight}
-          title="Toggle properties and bill of materials"
+          title="Alternar propriedades e lista de materiais"
           className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 transition"
         >
           <RightPanelIcon />

@@ -13,6 +13,7 @@ import type {
 import {
   formatMeters,
   getAllLayeredItems,
+  getConduitLabelPos,
   getRotateHandlePos,
   getSymbolLabelPos,
   getSymbolLabelText,
@@ -210,10 +211,20 @@ function drawConduitItem(
     ctx.restore();
   }
 
-  if (item.circuit) {
+  const labelPos = getConduitLabelPos(item);
+  if (item.circuit && labelPos) {
+    ctx.save();
     ctx.font = '600 9.5px "JetBrains Mono", monospace';
     ctx.fillStyle = strokeColor;
-    ctx.fillText(item.circuit, mx + 6, my - 10);
+    ctx.fillText(item.circuit, labelPos.x, labelPos.y);
+    if (selected) {
+      const w = ctx.measureText(item.circuit).width;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.strokeRect(labelPos.x - 2, labelPos.y - 9.5, w + 4, 12.5);
+    }
+    ctx.restore();
   }
 
   if (selected) {
@@ -306,7 +317,7 @@ function drawRoomTextItem(
   ctx.textAlign = 'center';
   ctx.font = '700 11px Inter, sans-serif';
   ctx.fillStyle = selected ? '#EA580C' : item.color || (isDark ? '#e2e8f0' : '#0f172a');
-  ctx.fillText(String(item.label || 'ROOM').toUpperCase(), item.x, item.y);
+  ctx.fillText(String(item.label || 'AMBIENTE').toUpperCase(), item.x, item.y);
   if (item.area) {
     ctx.font = '500 9.5px "JetBrains Mono", monospace';
     ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
@@ -438,7 +449,7 @@ function drawOverlays(
     if (rw > 8 || rh > 8) {
       ctx.translate(rx + rw / 2, ry + rh / 2);
       ctx.scale(inv, inv);
-      const label = `Area: ${areaM2} m²`;
+      const label = `Área: ${areaM2} m²`;
       ctx.font = '700 12px "JetBrains Mono", monospace';
       const tw = ctx.measureText(label).width + 20;
       ctx.fillStyle = '#0f172a';

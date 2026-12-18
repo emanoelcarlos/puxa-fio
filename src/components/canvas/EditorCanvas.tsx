@@ -22,22 +22,26 @@ import type { SelectionRef } from '../../types/project';
 import {
   expandSelectionWithGroups,
   formatMeters,
+  hitTestAnyConduitLabel,
   hitTestAnySymbolLabel,
+  hitTestConduitLabel,
   hitTestElements,
   hitTestSelectedHandle,
+  hitTestSymbolLabel,
   snapPointToGrid,
 } from '../../utils/geometry';
 import { uid } from '../../utils/id';
 import { normalizeConduit, normalizeText, normalizeWall } from '../../utils/normalize';
+import { FitScreenIcon } from '../common/Icons';
 
 const TOOL_HINTS: Record<EditorTool, string> = {
-  ruler: 'Ruler: click and drag to measure distance in meters',
-  area: 'Area: click and drag to measure m²',
-  wall: 'Wall: click and drag to draw a wall',
-  conduit: 'Conduit: click and drag between two points',
-  text: 'Room: click on the plan to place a room label',
-  pan: 'Pan: drag the canvas to move the viewport',
-  select: 'Drag symbols from the left panel or choose a drawing tool above',
+  ruler: 'Régua: clique e arraste para medir distância em metros',
+  area: 'Área: clique e arraste para medir m²',
+  wall: 'Parede: clique e arraste para desenhar uma parede',
+  conduit: 'Eletroduto: clique e arraste entre dois pontos',
+  text: 'Cômodo: clique na planta para inserir um rótulo de ambiente',
+  pan: 'Mover tela: arraste o canvas para deslocar a visualização',
+  select: 'Arraste símbolos do painel esquerdo ou escolha uma ferramenta acima',
 };
 
 function dedupeSelection(items: SelectionRef[]): SelectionRef[] {
@@ -192,7 +196,23 @@ export function EditorCanvas({
 
         it.selectedItems = nextSelection;
         setSelectedItems(nextSelection);
-        it.dragHandle = { type: 'move' };
+
+        let nextHandle: CanvasInteractionState['dragHandle'] = { type: 'move' };
+        if (!e.shiftKey) {
+          if (hit.kind === 'conduit') {
+            const cond = doc.conduits.find((c) => c.id === hit.id);
+            if (cond && hitTestConduitLabel(cond, rawWorld)) {
+              nextHandle = { type: 'conduit-label', conduitId: cond.id };
+            }
+          } else if (hit.kind === 'symbol') {
+            const sym = doc.symbols.find((s) => s.id === hit.id);
+            if (sym && hitTestSymbolLabel(sym, rawWorld, doc.globalSymbolScale)) {
+              nextHandle = { type: 'label', symbolId: sym.id };
+            }
+          }
+        }
+
+        it.dragHandle = nextHandle;
         it.isDragging = true;
         it.dragStartWorld = rawWorld;
         it.dragSnapshot = structuredClone(doc);
@@ -208,6 +228,21 @@ export function EditorCanvas({
         it.selectedItems = nextSelection;
         setSelectedItems(nextSelection);
         it.dragHandle = { type: 'label', symbolId: labelSym.id };
+        it.isDragging = true;
+        it.dragStartWorld = rawWorld;
+        it.dragSnapshot = structuredClone(doc);
+        dragSnapshotPushedRef.current = false;
+        draw();
+        return;
+      }
+
+      const labelCond = hitTestAnyConduitLabel(doc, rawWorld);
+      if (labelCond) {
+        const ref: SelectionRef = { id: labelCond.id, kind: 'conduit' };
+        const nextSelection = expandSelectionWithGroups(doc, ref);
+        it.selectedItems = nextSelection;
+        setSelectedItems(nextSelection);
+        it.dragHandle = { type: 'conduit-label', conduitId: labelCond.id };
         it.isDragging = true;
         it.dragStartWorld = rawWorld;
         it.dragSnapshot = structuredClone(doc);
@@ -234,8 +269,8 @@ export function EditorCanvas({
         id: uid('txt'),
         x: snapped.x,
         y: snapped.y,
-        label: 'ROOM',
-        area: '10.0 m²',
+        label: 'AMBIENTE',
+        area: '10,0 m²',
       });
       commit((d) => ({ ...d, texts: [...d.texts, nextText] }));
       setSelectedItems([{ id: nextText.id, kind: 'text' }]);
@@ -331,6 +366,24 @@ export function EditorCanvas({
                   labelOffsetY: (origSym.labelOffsetY || 0) + dy,
                 }
               : s
+          ),
+        }));
+        return;
+      }
+
+      if (handle.type === 'conduit-label') {
+        const origCond = orig.conduits.find((c) => c.id === handle.conduitId);
+        if (!origCond) return;
+        replaceNoHistory((d) => ({
+          ...d,
+          conduits: d.conduits.map((c) =>
+            c.id === handle.conduitId
+              ? {
+                  ...c,
+                  labelOffsetX: (origCond.labelOffsetX || 0) + dx,
+                  labelOffsetY: (origCond.labelOffsetY || 0) + dy,
+                }
+              : c
           ),
         }));
         return;
@@ -504,7 +557,7 @@ export function EditorCanvas({
             cy: (p1.y + p2.y) / 2 - 18,
             style: 'ceiling',
             circuit: 'C1',
-            gauge: '2.5mm²',
+            gauge: '2,5mm²',
             wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 },
           });
           commit((d) => ({ ...d, conduits: [...d.conduits, conduit] }));
@@ -578,7 +631,7 @@ export function EditorCanvas({
       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 sm:left-4 sm:translate-x-0 flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 rounded-xl shadow-sm">
         <button
           type="button"
-          aria-label="Zoom out"
+          aria-label="Diminuir zoom"
           onClick={() => setZoomLevel(viewRef.current.scale - 0.15)}
           className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 font-bold"
         >
@@ -586,7 +639,7 @@ export function EditorCanvas({
         </button>
         <input
           type="text"
-          aria-label="Zoom level"
+          aria-label="Nível de zoom"
           value={zoomInput}
           onChange={(e) => setZoomInput(e.target.value)}
           onBlur={() => {
@@ -599,7 +652,7 @@ export function EditorCanvas({
         />
         <button
           type="button"
-          aria-label="Zoom in"
+          aria-label="Aumentar zoom"
           onClick={() => setZoomLevel(viewRef.current.scale + 0.15)}
           className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 font-bold"
         >
@@ -609,9 +662,11 @@ export function EditorCanvas({
         <button
           type="button"
           onClick={fitToScreen}
-          className="px-2 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium whitespace-nowrap shrink-0"
+          title="Centralizar planta na tela"
+          aria-label="Centralizar planta"
+          className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0 flex items-center justify-center transition"
         >
-          Fit
+          <FitScreenIcon className="w-3.5 h-3.5 shrink-0" />
         </button>
         <button
           type="button"
@@ -622,7 +677,7 @@ export function EditorCanvas({
               : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
           }`}
         >
-          Snap: {doc.snapEnabled ? 'ON' : 'OFF'}
+          Grade: {doc.snapEnabled ? 'ON' : 'OFF'}
         </button>
       </div>
     </main>

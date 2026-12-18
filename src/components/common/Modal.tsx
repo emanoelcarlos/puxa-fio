@@ -35,7 +35,7 @@ export function Modal({
           <h2 className="font-bold text-base">{title}</h2>
           <button
             type="button"
-            aria-label="Close"
+            aria-label="Fechar"
             onClick={onClose}
             className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
           >

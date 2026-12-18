@@ -22,7 +22,6 @@ describe('Header', () => {
           setTool={setTool}
           onToggleLeft={vi.fn()}
           onToggleRight={vi.fn()}
-          onFitToScreen={vi.fn()}
           onOpenExport={vi.fn()}
           onOpenSettings={vi.fn()}
           onTriggerImage={vi.fn()}
@@ -32,13 +31,13 @@ describe('Header', () => {
     );
 
     await user.click(screen.getByText('My Floor Plan'));
-    const input = screen.getByLabelText('Project name');
+    const input = screen.getByLabelText('Nome do projeto');
     await user.clear(input);
     await user.type(input, 'Updated Office{Enter}');
 
     expect(screen.getByText('Updated Office')).toBeInTheDocument();
 
-    await user.click(screen.getByTitle(/Draw walls/i));
+    await user.click(screen.getByTitle(/Desenhar paredes/i));
     expect(setTool).toHaveBeenCalledWith('wall');
   });
 });

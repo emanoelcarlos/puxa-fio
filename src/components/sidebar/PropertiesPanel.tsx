@@ -88,42 +88,44 @@ export function PropertiesPanel({
   if (validSelected.length === 0) {
     return (
       <div className="text-center py-8 px-3 space-y-3">
-        <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No element selected</p>
+        <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+          Nenhum elemento selecionado
+        </p>
         <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-          Click a symbol, conduit, wall, room label, or reference image on the plan to edit its
-          properties, circuit, power, and layers.
+          Clique em um símbolo, eletroduto, parede, rótulo de cômodo ou imagem de referência na
+          planta para editar suas propriedades, circuito, potência e camadas.
         </p>
         <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-left space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-          <p className="font-semibold text-slate-600 dark:text-slate-300">Useful shortcuts:</p>
+          <p className="font-semibold text-slate-600 dark:text-slate-300">Atalhos úteis:</p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
               V / W / E / M / A
             </kbd>{' '}
-            Tools
+            Ferramentas
           </p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
               Ctrl+Z / Ctrl+Y
             </kbd>{' '}
-            Undo / Redo
+            Desfazer / Refazer
           </p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
               Ctrl+G
             </kbd>{' '}
-            Group / Ungroup
+            Agrupar / Desagrupar
           </p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
               R / H / Y
             </kbd>{' '}
-            Rotate 45° / Flip H / V
+            Rotacionar 45° / Espelhar H / V
           </p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
               Del
             </kbd>{' '}
-            Delete selection
+            Excluir seleção
           </p>
         </div>
       </div>
@@ -135,13 +137,13 @@ export function PropertiesPanel({
       <div className="space-y-3.5">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
           <div className="min-w-0">
-            <h2 className="font-bold text-sm">{validSelected.length} elements selected</h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Multi-selection</p>
+            <h2 className="font-bold text-sm">{validSelected.length} elementos selecionados</h2>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Seleção múltipla</p>
           </div>
           <button
             type="button"
             onClick={onDeleteSelected}
-            title="Delete (Del)"
+            title="Excluir (Del)"
             className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
           >
             <TrashIcon />
@@ -154,28 +156,28 @@ export function PropertiesPanel({
             onClick={onGroup}
             className="py-2 rounded-lg bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] text-xs font-semibold"
           >
-            Group (Ctrl+G)
+            Agrupar (Ctrl+G)
           </button>
           <button
             type="button"
             onClick={onUngroup}
             className="py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold"
           >
-            Ungroup
+            Desagrupar
           </button>
           <button
             type="button"
             onClick={() => onFlipSelected('horizontal')}
             className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium"
           >
-            Flip Horiz. ⇄
+            Espelhar Horiz. ⇄
           </button>
           <button
             type="button"
             onClick={() => onFlipSelected('vertical')}
             className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium"
           >
-            Flip Vert. ⇅
+            Espelhar Vert. ⇅
           </button>
         </div>
 
@@ -194,18 +196,18 @@ export function PropertiesPanel({
         return SYMBOL_CATALOG[sym.type]?.name || sym.type;
       }
       case 'text':
-        return (findObj({ kind: 'text', id: singleRef.id })?.label) || 'Room';
+        return findObj({ kind: 'text', id: singleRef.id })?.label || 'Cômodo';
       case 'conduit': {
         const cond = singleObj as ConduitItem;
-        return `Segment ${cond.circuit || 'C1'}`;
+        return `Trecho ${cond.circuit || 'C1'}`;
       }
       case 'wall': {
         const wall = findObj({ kind: 'wall', id: singleRef.id })!;
         const lenM = (Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1) / PIXELS_PER_METER).toFixed(2);
-        return `Wall (${lenM} m)`;
+        return `Parede (${lenM} m)`;
       }
       case 'image':
-        return 'Reference Image';
+        return 'Imagem de Referência';
     }
   };
 
@@ -213,16 +215,16 @@ export function PropertiesPanel({
     switch (singleRef.kind) {
       case 'symbol': {
         const sym = singleObj as SymbolItem;
-        return SYMBOL_CATALOG[sym.type]?.isArch ? 'Architecture' : 'NBR Symbol';
+        return SYMBOL_CATALOG[sym.type]?.isArch ? 'Arquitetura' : 'Símbolo NBR';
       }
       case 'text':
-        return 'Room Label';
+        return 'Rótulo de Cômodo';
       case 'conduit':
-        return 'Conduit';
+        return 'Eletroduto';
       case 'wall':
-        return 'Wall';
+        return 'Parede';
       case 'image':
-        return 'Reference Image';
+        return 'Imagem de Referência';
     }
   };
 
@@ -240,7 +242,7 @@ export function PropertiesPanel({
         <button
           type="button"
           onClick={onDeleteSelected}
-          title="Delete (Del)"
+          title="Excluir (Del)"
           className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
         >
           <TrashIcon />
@@ -260,7 +262,7 @@ export function PropertiesPanel({
             <div className="space-y-2.5">
               {sym.type === 'window' && (
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Window Width (m)</label>
+                  <label className="block text-[11px] text-slate-500 mb-1">Largura da Janela (m)</label>
                   <input
                     type="number"
                     step="0.1"
@@ -275,7 +277,7 @@ export function PropertiesPanel({
 
               {sym.type === 'internet_point' && (
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Point Tag</label>
+                  <label className="block text-[11px] text-slate-500 mb-1">Identificação do Ponto</label>
                   <input
                     type="text"
                     value={sym.customTag ?? 'LOG'}
@@ -288,7 +290,7 @@ export function PropertiesPanel({
               {isMultiSwitchSymbol(sym.type) && (
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold">Switches / Gangs ({secs.length})</span>
+                    <span className="text-[11px] font-semibold">Teclas / Seções ({secs.length})</span>
                     {secs.length < maxButtons && (
                       <button
                         type="button"
@@ -299,7 +301,7 @@ export function PropertiesPanel({
                         }
                         className="px-2 py-0.5 rounded bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] text-[11px] font-semibold"
                       >
-                        + Gang
+                        + Tecla
                       </button>
                     )}
                   </div>
@@ -317,10 +319,10 @@ export function PropertiesPanel({
                         }
                         className="flex-1 px-2 py-1 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
                       >
-                        <option value="simple">Single-Pole (1S)</option>
-                        <option value="parallel">3-Way (Parallel)</option>
-                        <option value="inter">4-Way (Intermediate)</option>
-                        <option value="bipolar">Double-Pole</option>
+                        <option value="simple">Simples (1S)</option>
+                        <option value="parallel">Paralelo (3-Way)</option>
+                        <option value="inter">Intermediário (4-Way)</option>
+                        <option value="bipolar">Bipolar</option>
                       </select>
                       {secs.length > 1 && (
                         <button
@@ -345,13 +347,13 @@ export function PropertiesPanel({
               {!SYMBOL_CATALOG[sym.type]?.isArch && (
                 <>
                   <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">Room / Area</label>
+                    <label className="block text-[11px] text-slate-500 mb-1">Cômodo / Ambiente</label>
                     <select
                       value={(sym.customRoom || '').trim().toUpperCase()}
                       onChange={(e) => updateItem('symbol', sym.id, { customRoom: e.target.value })}
                       className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                     >
-                      <option value="">Auto ({getAutoSymbolRoomName(sym, doc.texts)})</option>
+                      <option value="">Automático ({getAutoSymbolRoomName(sym, doc.texts)})</option>
                       {roomOptions.map((room) => (
                         <option key={room} value={room}>
                           {room}
@@ -361,7 +363,7 @@ export function PropertiesPanel({
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] text-slate-500 mb-1">Circuit</label>
+                      <label className="block text-[11px] text-slate-500 mb-1">Circuito</label>
                       <input
                         type="text"
                         value={sym.circuit || ''}
@@ -370,7 +372,7 @@ export function PropertiesPanel({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-500 mb-1">Power (VA)</label>
+                      <label className="block text-[11px] text-slate-500 mb-1">Potência (VA)</label>
                       <input
                         type="number"
                         step="10"
@@ -382,7 +384,7 @@ export function PropertiesPanel({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">Switch Command Letter</label>
+                    <label className="block text-[11px] text-slate-500 mb-1">Letra de Comando</label>
                     <input
                       type="text"
                       value={sym.command || ''}
@@ -395,7 +397,7 @@ export function PropertiesPanel({
 
               <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Rotation (°)</label>
+                  <label className="block text-[11px] text-slate-500 mb-1">Rotação (°)</label>
                   <input
                     type="number"
                     step="15"
@@ -405,7 +407,7 @@ export function PropertiesPanel({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Scale</label>
+                  <label className="block text-[11px] text-slate-500 mb-1">Escala</label>
                   <input
                     type="number"
                     step="0.1"
@@ -424,14 +426,14 @@ export function PropertiesPanel({
                   onClick={() => onFlipSelected('horizontal')}
                   className="py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800"
                 >
-                  Flip Horiz. ⇄
+                  Espelhar Horiz. ⇄
                 </button>
                 <button
                   type="button"
                   onClick={() => onFlipSelected('vertical')}
                   className="py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800"
                 >
-                  Flip Vert. ⇅
+                  Espelhar Vert. ⇅
                 </button>
               </div>
               <LayerOrderControls onChangeLayer={onChangeLayer} />
@@ -445,7 +447,7 @@ export function PropertiesPanel({
           return (
             <div className="space-y-2.5">
               <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Room Name</label>
+                <label className="block text-[11px] text-slate-500 mb-1">Nome do Cômodo</label>
                 <input
                   type="text"
                   value={textItem.label || ''}
@@ -454,7 +456,7 @@ export function PropertiesPanel({
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Area / Note</label>
+                <label className="block text-[11px] text-slate-500 mb-1">Área / Observação</label>
                 <input
                   type="text"
                   value={textItem.area || ''}
@@ -471,39 +473,48 @@ export function PropertiesPanel({
         (() => {
           const cond = findObj({ kind: 'conduit', id: singleRef.id })!;
           const wireFields: Array<[keyof ConduitWires, string]> = [
-            ['phase', 'Phase'],
-            ['neutral', 'Neutral'],
-            ['ground', 'Ground'],
-            ['returnW', 'Return'],
+            ['phase', 'Fase'],
+            ['neutral', 'Neutro'],
+            ['ground', 'Terra'],
+            ['returnW', 'Retorno'],
           ];
 
           return (
             <div className="space-y-2.5">
+              <div>
+                <label className="block text-[11px] text-slate-500 mb-1">Circuito (Rótulo)</label>
+                <input
+                  type="text"
+                  value={cond.circuit || ''}
+                  onChange={(e) => updateItem('conduit', cond.id, { circuit: e.target.value })}
+                  className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Routing</label>
+                  <label className="block text-[11px] text-slate-500 mb-1">Traçado</label>
                   <select
                     value={cond.style || 'ceiling'}
                     onChange={(e) => updateItem('conduit', cond.id, { style: e.target.value as ConduitStyle })}
                     className="w-full px-2 py-1.5 text-xs rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                   >
-                    <option value="ceiling">Ceiling Recessed</option>
-                    <option value="wall">Wall Recessed</option>
-                    <option value="apparent">Surface Mounted</option>
+                    <option value="ceiling">Embutido no Teto</option>
+                    <option value="wall">Embutido na Parede</option>
+                    <option value="apparent">Aparente</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Wire Gauge</label>
+                  <label className="block text-[11px] text-slate-500 mb-1">Bitola do Fio</label>
                   <input
                     type="text"
-                    value={cond.gauge || '2.5mm²'}
+                    value={cond.gauge || '2,5mm²'}
                     onChange={(e) => updateItem('conduit', cond.id, { gauge: e.target.value })}
                     className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Conductors (NBR 5444)</label>
+                <label className="block text-[11px] text-slate-500 mb-1">Condutores (NBR 5444)</label>
                 <div className="grid grid-cols-4 gap-1.5 text-center">
                   {wireFields.map(([key, label]) => (
                     <label key={key} className="block">
@@ -535,7 +546,7 @@ export function PropertiesPanel({
           return (
             <div className="space-y-2.5">
               <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Thickness (px)</label>
+                <label className="block text-[11px] text-slate-500 mb-1">Espessura (px)</label>
                 <input
                   type="number"
                   min="2"
@@ -557,7 +568,7 @@ export function PropertiesPanel({
             <div className="space-y-2.5">
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">
-                  Opacity ({Math.round((img.opacity ?? 0.65) * 100)}%)
+                  Opacidade ({Math.round((img.opacity ?? 0.65) * 100)}%)
                 </label>
                 <input
                   type="range"
@@ -576,7 +587,7 @@ export function PropertiesPanel({
                   onChange={(e) => updateItem('image', img.id, { locked: e.target.checked })}
                   className="rounded accent-[#EA580C]"
                 />
-                <span>Lock image position</span>
+                <span>Bloquear posição da imagem</span>
               </label>
               <LayerOrderControls onChangeLayer={onChangeLayer} />
             </div>

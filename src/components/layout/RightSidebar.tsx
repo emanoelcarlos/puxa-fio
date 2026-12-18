@@ -54,7 +54,7 @@ export function RightSidebar({
                 : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
-            Properties
+            Propriedades
           </button>
           <button
             type="button"
@@ -65,12 +65,12 @@ export function RightSidebar({
                 : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
-            Load Schedule
+            Quadro de Cargas
           </button>
         </div>
         <button
           type="button"
-          aria-label="Close"
+          aria-label="Fechar"
           onClick={onCloseMobile}
           className="lg:hidden px-2 py-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800"
         >
@@ -102,7 +102,7 @@ export function RightSidebar({
           onClick={onOpenAbout}
           className="text-[11px] font-medium text-slate-500 hover:text-[#C2410C] dark:hover:text-[#FB923C] hover:underline transition"
         >
-          Legal Notice
+          Aviso Legal
         </button>
       </div>
     </aside>

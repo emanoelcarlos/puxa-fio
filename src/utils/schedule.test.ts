@@ -38,7 +38,7 @@ describe('schedule and BOM utilities', () => {
       type: 'switch_double',
       sections: ['simple', 'parallel'],
     });
-    expect(getBomItemLabel(doubleSwitch)).toBe('2-Gang Switch (1 Single-Pole, 1 3-Way)');
+    expect(getBomItemLabel(doubleSwitch)).toBe('Interruptor Múltiplo (2 Seções) (1 Simples, 1 Paralelo)');
   });
 
   it('calculates total VA, counts, conduit length, circuits, and room BOM', () => {
@@ -75,12 +75,12 @@ describe('schedule and BOM utilities', () => {
       C2: { points: 2, va: 300 },
     });
     expect(schedule.bom).toEqual({
-      'Ceiling Light Point': 1,
-      'Low Outlet (0.30m)': 2,
+      'Ponto de Luz no Teto': 1,
+      'Tomada Simples Baixa (0,30m)': 2,
     });
     expect(schedule.bomByRoomMap['BEDROOM']).toEqual({
-      'Ceiling Light Point': 1,
-      'Low Outlet (0.30m)': 2,
+      'Ponto de Luz no Teto': 1,
+      'Tomada Simples Baixa (0,30m)': 2,
     });
   });
 });

@@ -57,15 +57,15 @@ export function LeftSidebar({
     >
       <div className="p-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          NBR Symbology
+          Simbologia NBR
         </h2>
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">
-            Drag or click
+            Arraste ou clique
           </span>
           <button
             type="button"
-            aria-label="Close"
+            aria-label="Fechar"
             onClick={onCloseMobile}
             className="lg:hidden p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
@@ -79,7 +79,7 @@ export function LeftSidebar({
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Filter symbols (e.g. 3-way, TUE, QGLF)..."
+          placeholder="Filtrar símbolos (ex.: paralelo, TUE, QGLF)..."
           className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C] select-text"
         />
       </div>
@@ -88,17 +88,17 @@ export function LeftSidebar({
         {groupedEntries.length === 0 ? (
           <div className="py-8 px-3 text-center space-y-2">
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-              No symbols match &ldquo;{search.trim()}&rdquo;
+              Nenhum símbolo encontrado para &ldquo;{search.trim()}&rdquo;
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Try searching by NBR code, category, or component name.
+              Tente buscar pelo código NBR, categoria ou nome do componente.
             </p>
             <button
               type="button"
               onClick={() => setSearch('')}
               className="mt-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition"
             >
-              Clear filter
+              Limpar filtro
             </button>
           </div>
         ) : (
@@ -150,7 +150,7 @@ export function LeftSidebar({
           }}
           className="flex-1 min-w-0 py-1.5 px-2 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 text-[11px] font-semibold flex items-center justify-center gap-1 transition"
         >
-          <span className="truncate">Clear</span>
+          <span className="truncate">Limpar</span>
         </button>
         <button
           type="button"
@@ -160,7 +160,7 @@ export function LeftSidebar({
           }}
           className="flex-1 min-w-0 py-1.5 px-2 rounded-lg border border-[#FED7AA] dark:border-[#7C2D12] bg-[#FFF7ED] dark:bg-[#431407]/40 hover:bg-[#FFEDD5] text-[#9A3412] dark:text-[#FB923C] text-[11px] font-semibold flex items-center justify-center gap-1 transition"
         >
-          <span className="truncate">Load Sample</span>
+          <span className="truncate">Carregar Exemplo</span>
         </button>
       </div>
     </aside>
