@@ -27,12 +27,14 @@ export function downloadBlob(blob: Blob, filename: string): void {
 interface ExportPngOptions {
   doc?: ProjectDocument;
   includeBom?: boolean;
+  bomByRoom?: boolean;
   isDark?: boolean;
 }
 
 function buildBomCanvas(
   sourceCanvas: HTMLCanvasElement,
   doc: ProjectDocument,
+  bomByRoom: boolean,
   isDark: boolean
 ): HTMLCanvasElement {
   const schedule = computeScheduleAndBom(doc);
@@ -45,7 +47,7 @@ function buildBomCanvas(
   const circuitKeys = Object.keys(schedule.circuits).sort();
   const bomRows: Array<{ text: string; qty?: string; isHeading?: boolean }> = [];
 
-  if (doc.bomByRoom) {
+  if (bomByRoom) {
     const rooms = Object.keys(schedule.bomByRoomMap).filter(
       (r) => Object.keys(schedule.bomByRoomMap[r]).length > 0 || r !== UNASSIGNED_ROOM
     );
@@ -233,7 +235,7 @@ export function exportCanvasPng(
 ): void {
   const targetCanvas =
     options?.includeBom && options.doc
-      ? buildBomCanvas(canvas, options.doc, Boolean(options.isDark))
+      ? buildBomCanvas(canvas, options.doc, Boolean(options.bomByRoom), Boolean(options.isDark))
       : canvas;
 
   targetCanvas.toBlob((blob) => {

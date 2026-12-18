@@ -78,6 +78,7 @@ function EditorWorkspace() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [includeBomPng, setIncludeBomPng] = useState(true);
+  const [bomByRoomPng, setBomByRoomPng] = useState(false);
   const [zoomInput, setZoomInput] = useState('100%');
   const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
 
@@ -574,6 +575,8 @@ function EditorWorkspace() {
         onClose={() => setExportOpen(false)}
         includeBomPng={includeBomPng}
         setIncludeBomPng={setIncludeBomPng}
+        bomByRoomPng={bomByRoomPng}
+        setBomByRoomPng={setBomByRoomPng}
         onExportPng={() => {
           const canvas = canvasRef.current;
           if (!canvas) return;
@@ -587,7 +590,7 @@ function EditorWorkspace() {
                   : 'Imagem PNG exportada'
               );
             },
-            { doc, includeBom: includeBomPng, isDark }
+            { doc, includeBom: includeBomPng, bomByRoom: bomByRoomPng, isDark }
           );
         }}
         onExportSvg={() => {
