@@ -1,10 +1,32 @@
-import { useEffect, useState, type DragEvent, type MouseEvent, type MutableRefObject, type RefObject, type WheelEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type MutableRefObject,
+  type PointerEvent,
+  type RefObject,
+  type WheelEvent,
+} from 'react';
 import { PIXELS_PER_METER } from '../../constants/editor';
 import { SYMBOL_CATALOG } from '../../constants/symbolCatalog';
 import { useProject } from '../../context/ProjectContext';
-import type { CanvasInteractionState, ContextMenuPosition, EditorTool, Point2D, ViewportState } from '../../types/editor';
+import type {
+  CanvasInteractionState,
+  ContextMenuPosition,
+  EditorTool,
+  Point2D,
+  ViewportState,
+} from '../../types/editor';
 import type { SelectionRef } from '../../types/project';
-import { formatMeters, hitTestElements, snapPointToGrid } from '../../utils/geometry';
+import {
+  expandSelectionWithGroups,
+  formatMeters,
+  hitTestAnySymbolLabel,
+  hitTestElements,
+  hitTestSelectedHandle,
+  snapPointToGrid,
+} from '../../utils/geometry';
 import { uid } from '../../utils/id';
 import { normalizeConduit, normalizeText, normalizeWall } from '../../utils/normalize';
 
@@ -17,6 +39,19 @@ const TOOL_HINTS: Record<EditorTool, string> = {
   pan: 'Pan: drag the canvas to move the viewport',
   select: 'Drag symbols from the left panel or choose a drawing tool above',
 };
+
+function dedupeSelection(items: SelectionRef[]): SelectionRef[] {
+  const seen = new Set<string>();
+  const out: SelectionRef[] = [];
+  for (const item of items) {
+    const key = `${item.kind}:${item.id}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(item);
+    }
+  }
+  return out;
+}
 
 interface EditorCanvasProps {
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -63,31 +98,54 @@ export function EditorCanvas({
 }: EditorCanvasProps) {
   const { doc, commit, replaceNoHistory, pushSnapshot } = useProject();
   const [cursorCoords, setCursorCoords] = useState('0.00m , 0.00m');
+  const dragSnapshotPushedRef = useRef(false);
 
   useEffect(() => {
+    const canvas = canvasRef.current;
+    const parent = canvas?.parentElement;
+    if (!canvas || !parent) return;
+
     const resize = () => {
-      const canvas = canvasRef.current;
-      const parent = canvas?.parentElement;
-      if (!canvas || !parent) return;
       const rect = parent.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
       draw();
     };
+
     resize();
     window.addEventListener('resize', resize);
-    return () => window.removeEventListener('resize', resize);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(resize);
+      observer.observe(parent);
+    }
+
+    return () => {
+      window.removeEventListener('resize', resize);
+      observer?.disconnect();
+    };
   }, [canvasRef, draw, leftHiddenDesktop, rightHiddenDesktop]);
 
   useEffect(() => {
     draw();
   }, [draw, selectedItems, tool]);
 
-  const handleMouseDown = (e: MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     onCloseContextMenu();
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    if (e.pointerType !== 'mouse' || e.button === 0 || e.button === 1) {
+      if (typeof canvas.setPointerCapture === 'function') {
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic pointer events without an active pointer ID.
+        }
+      }
+    }
 
     const rect = canvas.getBoundingClientRect();
     const rawWorld = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
@@ -102,31 +160,69 @@ export function EditorCanvas({
       };
       return;
     }
-    if (e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
 
     if (it.tool === 'select') {
-      const hit = hitTestElements(doc, rawWorld);
-      if (hit) {
-        const alreadySelected = selectedItems.some((i) => i.id === hit.id && i.kind === hit.kind);
-        const nextSelection = e.shiftKey
-          ? alreadySelected
-            ? selectedItems.filter((i) => !(i.id === hit.id && i.kind === hit.kind))
-            : [...selectedItems, hit]
-          : alreadySelected
-            ? selectedItems
-            : [hit];
-
-        setSelectedItems(nextSelection);
-        pushSnapshot(doc);
+      const handle = hitTestSelectedHandle(doc, selectedItems, rawWorld);
+      if (handle) {
+        it.dragHandle = handle;
         it.isDragging = true;
         it.dragStartWorld = rawWorld;
         it.dragSnapshot = structuredClone(doc);
-      } else {
-        if (!e.shiftKey) setSelectedItems([]);
-        it.isMarquee = true;
-        it.marqueeStart = rawWorld;
-        it.marqueeEnd = rawWorld;
+        dragSnapshotPushedRef.current = false;
+        draw();
+        return;
       }
+
+      const hit = hitTestElements(doc, rawWorld);
+      if (hit) {
+        const expanded = expandSelectionWithGroups(doc, hit);
+        const expandedKeys = new Set(expanded.map((i) => `${i.kind}:${i.id}`));
+        const alreadySelected = expanded.every((member) =>
+          selectedItems.some((i) => i.id === member.id && i.kind === member.kind)
+        );
+
+        const nextSelection = e.shiftKey
+          ? alreadySelected
+            ? selectedItems.filter((i) => !expandedKeys.has(`${i.kind}:${i.id}`))
+            : dedupeSelection([...selectedItems, ...expanded])
+          : alreadySelected
+            ? selectedItems
+            : expanded;
+
+        it.selectedItems = nextSelection;
+        setSelectedItems(nextSelection);
+        it.dragHandle = { type: 'move' };
+        it.isDragging = true;
+        it.dragStartWorld = rawWorld;
+        it.dragSnapshot = structuredClone(doc);
+        dragSnapshotPushedRef.current = false;
+        draw();
+        return;
+      }
+
+      const labelSym = hitTestAnySymbolLabel(doc, rawWorld);
+      if (labelSym) {
+        const ref: SelectionRef = { id: labelSym.id, kind: 'symbol' };
+        const nextSelection = expandSelectionWithGroups(doc, ref);
+        it.selectedItems = nextSelection;
+        setSelectedItems(nextSelection);
+        it.dragHandle = { type: 'label', symbolId: labelSym.id };
+        it.isDragging = true;
+        it.dragStartWorld = rawWorld;
+        it.dragSnapshot = structuredClone(doc);
+        dragSnapshotPushedRef.current = false;
+        draw();
+        return;
+      }
+
+      if (!e.shiftKey) {
+        it.selectedItems = [];
+        setSelectedItems([]);
+      }
+      it.isMarquee = true;
+      it.marqueeStart = rawWorld;
+      it.marqueeEnd = rawWorld;
       draw();
     } else if (it.tool === 'wall' || it.tool === 'conduit') {
       it.isDrawing = true;
@@ -169,7 +265,7 @@ export function EditorCanvas({
     }
   };
 
-  const handleMouseMove = (e: MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
@@ -195,11 +291,101 @@ export function EditorCanvas({
     if (it.isDragging && it.dragSnapshot) {
       const dx = rawWorld.x - it.dragStartWorld.x;
       const dy = rawWorld.y - it.dragStartWorld.y;
-      const orig = it.dragSnapshot;
-      const selKeys = new Set(it.selectedItems.map((i) => `${i.kind}:${i.id}`));
+      if (!dragSnapshotPushedRef.current && Math.hypot(dx, dy) < 1.5) {
+        return;
+      }
+      if (!dragSnapshotPushedRef.current) {
+        pushSnapshot(it.dragSnapshot);
+        dragSnapshotPushedRef.current = true;
+      }
 
+      const orig = it.dragSnapshot;
+      const handle = it.dragHandle;
+
+      if (handle.type === 'rotate') {
+        const origSym = orig.symbols.find((s) => s.id === handle.symbolId);
+        if (!origSym) return;
+        const rawDeg = (Math.atan2(rawWorld.x - origSym.x, -(rawWorld.y - origSym.y)) * 180) / Math.PI;
+        const normalized = ((rawDeg % 360) + 360) % 360;
+        const rotation =
+          doc.snapEnabled && !e.shiftKey
+            ? (Math.round(normalized / 15) * 15) % 360
+            : Math.round(normalized) % 360;
+        replaceNoHistory((d) => ({
+          ...d,
+          symbols: d.symbols.map((s) => (s.id === handle.symbolId ? { ...s, rotation } : s)),
+        }));
+        return;
+      }
+
+      if (handle.type === 'label') {
+        const origSym = orig.symbols.find((s) => s.id === handle.symbolId);
+        if (!origSym) return;
+        replaceNoHistory((d) => ({
+          ...d,
+          symbols: d.symbols.map((s) =>
+            s.id === handle.symbolId
+              ? {
+                  ...s,
+                  labelOffsetX: (origSym.labelOffsetX || 0) + dx,
+                  labelOffsetY: (origSym.labelOffsetY || 0) + dy,
+                }
+              : s
+          ),
+        }));
+        return;
+      }
+
+      if (handle.type === 'conduit-control') {
+        const origCond = orig.conduits.find((c) => c.id === handle.conduitId);
+        if (!origCond) return;
+        replaceNoHistory((d) => ({
+          ...d,
+          conduits: d.conduits.map((c) =>
+            c.id === handle.conduitId
+              ? { ...c, cx: origCond.cx + dx, cy: origCond.cy + dy }
+              : c
+          ),
+        }));
+        return;
+      }
+
+      if (handle.type === 'conduit-p1' || handle.type === 'conduit-p2') {
+        const pt = doc.snapEnabled ? snapped : rawWorld;
+        replaceNoHistory((d) => ({
+          ...d,
+          conduits: d.conduits.map((c) => {
+            if (c.id !== handle.conduitId) return c;
+            return handle.type === 'conduit-p1'
+              ? { ...c, x1: pt.x, y1: pt.y }
+              : { ...c, x2: pt.x, y2: pt.y };
+          }),
+        }));
+        return;
+      }
+
+      if (handle.type === 'wall-p1' || handle.type === 'wall-p2') {
+        const pt = doc.snapEnabled ? snapped : rawWorld;
+        replaceNoHistory((d) => ({
+          ...d,
+          walls: d.walls.map((w) => {
+            if (w.id !== handle.wallId) return w;
+            return handle.type === 'wall-p1'
+              ? { ...w, x1: pt.x, y1: pt.y }
+              : { ...w, x2: pt.x, y2: pt.y };
+          }),
+        }));
+        return;
+      }
+
+      const selKeys = new Set(it.selectedItems.map((i) => `${i.kind}:${i.id}`));
       replaceNoHistory((d) => ({
         ...d,
+        images: d.images.map((img) => {
+          if (!selKeys.has(`image:${img.id}`) || img.locked) return img;
+          const o = orig.images.find((x) => x.id === img.id);
+          return o ? { ...img, x: o.x + dx, y: o.y + dy } : img;
+        }),
         symbols: d.symbols.map((s) => {
           if (!selKeys.has(`symbol:${s.id}`)) return s;
           const o = orig.symbols.find((x) => x.id === s.id);
@@ -244,11 +430,28 @@ export function EditorCanvas({
     if (it.isDrawing) draw();
   };
 
-  const handleMouseUp = () => {
+  const handlePointerUp = (e: PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (
+      canvas &&
+      typeof canvas.hasPointerCapture === 'function' &&
+      typeof canvas.releasePointerCapture === 'function'
+    ) {
+      try {
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore synthetic pointer events.
+      }
+    }
+
     const it = interactRef.current;
     it.isPanning = false;
     it.isDragging = false;
+    it.dragHandle = { type: 'move' };
     it.dragSnapshot = null;
+    dragSnapshotPushedRef.current = false;
 
     if (it.isMarquee) {
       it.isMarquee = false;
@@ -260,15 +463,15 @@ export function EditorCanvas({
         const found: SelectionRef[] = [];
         doc.symbols.forEach((s) => {
           if (s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY) {
-            found.push({ id: s.id, kind: 'symbol' });
+            found.push(...expandSelectionWithGroups(doc, { id: s.id, kind: 'symbol' }));
           }
         });
         doc.texts.forEach((t) => {
           if (t.x >= minX && t.x <= maxX && t.y >= minY && t.y <= maxY) {
-            found.push({ id: t.id, kind: 'text' });
+            found.push(...expandSelectionWithGroups(doc, { id: t.id, kind: 'text' }));
           }
         });
-        setSelectedItems(found);
+        setSelectedItems(dedupeSelection(found));
       }
       draw();
     }
@@ -345,9 +548,10 @@ export function EditorCanvas({
     <main className="flex-1 relative bg-slate-50 dark:bg-slate-950 overflow-hidden select-none">
       <canvas
         ref={canvasRef}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         onWheel={handleWheel}
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
@@ -362,16 +566,16 @@ export function EditorCanvas({
       />
 
       {/* Status Hint & Coordinates */}
-      <div className="absolute top-2.5 left-2.5 right-2.5 sm:right-auto bg-white/90 dark:bg-slate-900/90 backdrop-blur border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-xl text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 shadow-sm flex items-center gap-2 pointer-events-none">
-        <span className="truncate">{TOOL_HINTS[tool]}</span>
-        <span className="text-slate-300 dark:text-slate-700">|</span>
-        <span className="font-mono text-[11px] text-[#C2410C] dark:text-[#FB923C] shrink-0">
+      <div className="absolute top-2.5 left-2.5 right-2.5 sm:right-auto max-w-[calc(100%-1.25rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-xl text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 shadow-sm flex items-center gap-2 pointer-events-none">
+        <span className="min-w-0 flex-1 truncate">{TOOL_HINTS[tool]}</span>
+        <span className="text-slate-300 dark:text-slate-700 shrink-0">|</span>
+        <span className="font-mono text-[11px] tabular-nums text-[#C2410C] dark:text-[#FB923C] shrink-0">
           {cursorCoords}
         </span>
       </div>
 
       {/* Viewport Zoom & Snap Bar */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 sm:left-4 sm:translate-x-0 flex items-center gap-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200 dark:border-slate-800 p-1 rounded-xl shadow-md">
+      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 sm:left-4 sm:translate-x-0 flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 rounded-xl shadow-sm">
         <button
           type="button"
           aria-label="Zoom out"
@@ -405,14 +609,14 @@ export function EditorCanvas({
         <button
           type="button"
           onClick={fitToScreen}
-          className="px-2 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium"
+          className="px-2 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium whitespace-nowrap shrink-0"
         >
           Fit
         </button>
         <button
           type="button"
           onClick={() => commit((d) => ({ ...d, snapEnabled: !d.snapEnabled }))}
-          className={`px-2 h-7 rounded-lg text-[11px] font-semibold ${
+          className={`px-2 h-7 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 ${
             doc.snapEnabled
               ? 'bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C]'
               : 'bg-slate-100 dark:bg-slate-800 text-slate-500'

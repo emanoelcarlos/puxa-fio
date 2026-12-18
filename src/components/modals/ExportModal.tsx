@@ -32,7 +32,7 @@ export function ExportModal({
               <div className="font-semibold text-xs">PNG Image (High Resolution)</div>
               <div className="text-[11px] text-slate-500">Ready for printing or reports</div>
             </div>
-            <span className="font-mono text-xs px-2 py-1 rounded bg-[#EA580C]/15 text-[#C2410C] font-bold">
+            <span className="font-mono text-xs px-2 py-1 rounded bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] font-bold">
               .PNG
             </span>
           </button>
@@ -56,7 +56,7 @@ export function ExportModal({
             <div className="font-semibold text-xs">Scalable Vector Graphic</div>
             <div className="text-[11px] text-slate-500">Ideal for CAD or Illustrator</div>
           </div>
-          <span className="font-mono text-xs px-2 py-1 rounded bg-sky-500/15 text-sky-600 font-bold">
+          <span className="font-mono text-xs px-2 py-1 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 font-bold">
             .SVG
           </span>
         </button>
@@ -70,7 +70,7 @@ export function ExportModal({
             <div className="font-semibold text-xs">Save Project (.JSON)</div>
             <div className="text-[11px] text-slate-500">Editable backup file</div>
           </div>
-          <span className="font-mono text-xs px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 font-bold">
+          <span className="font-mono text-xs px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
             .JSON
           </span>
         </button>

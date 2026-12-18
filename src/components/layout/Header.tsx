@@ -62,31 +62,31 @@ export function Header({
   };
 
   const toolClass = (id: EditorTool) =>
-    `px-2 py-1 rounded-lg text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap transition ${
+    `px-2 py-1.5 sm:py-1 rounded-lg text-xs flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap transition ${
       tool === id
         ? 'font-semibold bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C]'
         : 'font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70'
     }`;
 
   return (
-    <header className="h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 z-30 shadow-sm select-none">
+    <header className="min-h-14 xl:h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-2 sm:px-3 py-1.5 xl:py-0 flex flex-wrap xl:flex-nowrap items-center justify-between gap-x-1.5 gap-y-1.5 sm:gap-x-2 shrink-0 z-30 shadow-sm select-none">
       {/* Brand & Project Name */}
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
         <button
           type="button"
           onClick={onToggleLeft}
           title="Toggle NBR symbol catalog"
-          className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 transition"
+          className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 transition"
         >
           <LeftPanelIcon />
         </button>
-        <div className="flex items-center gap-2 shrink-0">
-          <BrandLogo size={32} />
-          <div className="flex items-center gap-1.5 truncate">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <BrandLogo size={28} />
+          <div className="flex items-center gap-1.5 min-w-0">
             <h1 className="font-display font-bold text-sm sm:text-base tracking-tight shrink-0 leading-none text-slate-800 dark:text-white">
               Puxa<span className="text-[#EA580C]">Fio</span>
             </h1>
-            <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
+            <span className="text-slate-300 dark:text-slate-700 hidden sm:inline shrink-0">/</span>
             {editingName ? (
               <input
                 autoFocus
@@ -97,15 +97,18 @@ export function Header({
                 onBlur={finishEdit}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') finishEdit();
-                  if (e.key === 'Escape') setEditingName(false);
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setEditingName(false);
+                  }
                 }}
-                className="text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-slate-800 border border-[#EA580C] rounded px-1.5 py-0.5 outline-none max-w-[140px] sm:max-w-[200px] select-text"
+                className="text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-slate-800 border border-[#EA580C] rounded px-1.5 py-0.5 outline-none max-w-[150px] sm:max-w-[180px] 2xl:max-w-[220px] select-text"
               />
             ) : (
               <span
                 onClick={() => setEditingName(true)}
                 title="Click to rename project"
-                className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:text-[#C2410C] dark:hover:text-[#FB923C] cursor-pointer truncate max-w-[90px] sm:max-w-[170px] xl:max-w-[220px] px-1 py-0.5 rounded hover:bg-[#FFF7ED] dark:hover:bg-slate-800 transition"
+                className="hidden sm:inline-block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:text-[#C2410C] dark:hover:text-[#FB923C] cursor-pointer truncate max-w-[150px] md:max-w-[190px] xl:max-w-[140px] 2xl:max-w-[210px] px-1 py-0.5 rounded hover:bg-[#FFF7ED] dark:hover:bg-slate-800 transition"
               >
                 {doc.projectName}
               </span>
@@ -115,56 +118,91 @@ export function Header({
       </div>
 
       {/* Drawing Tools */}
-      <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/70 overflow-x-auto min-w-0">
-        <button type="button" onClick={() => setTool('select')} title="Select, move, or edit elements (Shortcut: V)" className={toolClass('select')}>
+      <div className="order-3 w-full xl:order-none xl:w-auto flex items-center justify-between sm:justify-start gap-0.5 sm:gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700 overflow-x-auto min-w-0">
+        <button
+          type="button"
+          onClick={() => setTool('select')}
+          title="Select, move, or edit elements (Shortcut: V)"
+          className={toolClass('select')}
+        >
           <SelectToolIcon />
-          <span className="hidden xl:inline">Select</span>
+          <span className="hidden sm:inline xl:hidden 2xl:inline">Select</span>
         </button>
-        <button type="button" onClick={() => setTool('pan')} title="Pan the drawing canvas (Shortcut: Space)" className={toolClass('pan')}>
+        <button
+          type="button"
+          onClick={() => setTool('pan')}
+          title="Pan the drawing canvas (Shortcut: Space)"
+          className={toolClass('pan')}
+        >
           <PanToolIcon />
-          <span className="hidden xl:inline">Pan</span>
+          <span className="hidden sm:inline xl:hidden 2xl:inline">Pan</span>
         </button>
         <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" />
-        <button type="button" onClick={() => setTool('wall')} title="Draw walls and partitions (Shortcut: W)" className={toolClass('wall')}>
+        <button
+          type="button"
+          onClick={() => setTool('wall')}
+          title="Draw walls and partitions (Shortcut: W)"
+          className={toolClass('wall')}
+        >
           <WallToolIcon />
-          <span className="hidden md:inline">Wall</span>
+          <span className="hidden sm:inline">Wall</span>
         </button>
-        <button type="button" onClick={() => setTool('conduit')} title="Route conduits between electrical points (Shortcut: E)" className={toolClass('conduit')}>
+        <button
+          type="button"
+          onClick={() => setTool('conduit')}
+          title="Route conduits between electrical points (Shortcut: E)"
+          className={toolClass('conduit')}
+        >
           <ConduitToolIcon />
-          <span className="hidden md:inline">Conduit</span>
+          <span className="hidden sm:inline">Conduit</span>
         </button>
-        <button type="button" onClick={() => setTool('text')} title="Add room label (Shortcut: T)" className={toolClass('text')}>
+        <button
+          type="button"
+          onClick={() => setTool('text')}
+          title="Add room label (Shortcut: T)"
+          className={toolClass('text')}
+        >
           <TextToolIcon />
-          <span className="hidden lg:inline">Room</span>
+          <span className="hidden sm:inline">Room</span>
         </button>
-        <button type="button" onClick={() => setTool('ruler')} title="Measure linear distance in meters (Shortcut: M)" className={toolClass('ruler')}>
+        <button
+          type="button"
+          onClick={() => setTool('ruler')}
+          title="Measure linear distance in meters (Shortcut: M)"
+          className={toolClass('ruler')}
+        >
           <RulerToolIcon />
-          <span className="hidden lg:inline">Ruler</span>
+          <span className="hidden md:inline">Ruler</span>
         </button>
-        <button type="button" onClick={() => setTool('area')} title="Measure area in m² (Shortcut: A)" className={toolClass('area')}>
+        <button
+          type="button"
+          onClick={() => setTool('area')}
+          title="Measure area in m² (Shortcut: A)"
+          className={toolClass('area')}
+        >
           <AreaToolIcon />
-          <span className="hidden lg:inline">Area</span>
+          <span className="hidden md:inline">Area</span>
         </button>
-        <div className="hidden sm:block h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" />
+        <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" />
         <button
           type="button"
           onClick={onTriggerImage}
           title="Import floor plan reference image"
-          className="hidden sm:flex px-2 py-1 rounded-lg text-xs font-medium items-center gap-1.5 shrink-0 whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition"
+          className="flex px-2 py-1.5 sm:py-1 rounded-lg text-xs font-medium items-center justify-center gap-1.5 shrink-0 whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition"
         >
           <ImageIcon />
-          <span className="hidden xl:inline">Image</span>
+          <span className="hidden sm:inline xl:hidden 2xl:inline">Image</span>
         </button>
       </div>
 
       {/* Quick Actions */}
-      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+      <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
         <button
           type="button"
           onClick={undo}
           disabled={!canUndo}
           title="Undo (Ctrl+Z)"
-          className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-35 transition"
+          className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-35 transition"
         >
           <UndoIcon />
         </button>
@@ -173,33 +211,33 @@ export function Header({
           onClick={redo}
           disabled={!canRedo}
           title="Redo (Ctrl+Y)"
-          className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-35 transition"
+          className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-35 transition"
         >
           <RedoIcon />
         </button>
         <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-800 mx-0.5" />
         <label
           title="Open a saved project file (.JSON)"
-          className="p-2 sm:px-3 sm:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
+          className="p-1.5 sm:p-2 md:px-2.5 md:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
         >
           <ImportIcon />
-          <span className="hidden sm:inline">Import Project</span>
+          <span className="hidden md:inline">Import</span>
           <input type="file" accept=".json" onChange={onImportJson} className="hidden" />
         </label>
         <button
           type="button"
           onClick={onOpenExport}
           title="Download plan as image (PNG/SVG) or project JSON"
-          className="p-2 sm:px-3 sm:py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition"
+          className="p-1.5 sm:p-2 md:px-2.5 md:py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition"
         >
           <ExportIcon />
-          <span className="hidden sm:inline">Export</span>
+          <span className="hidden md:inline">Export</span>
         </button>
         <button
           type="button"
           onClick={onFitToScreen}
           title="Fit floor plan to screen"
-          className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
+          className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
         >
           <FitScreenIcon />
         </button>
@@ -207,7 +245,7 @@ export function Header({
           type="button"
           onClick={onOpenSettings}
           title="Editor Settings"
-          className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
+          className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
         >
           <SettingsIcon />
         </button>
@@ -215,7 +253,7 @@ export function Header({
           type="button"
           onClick={onToggleRight}
           title="Toggle properties and bill of materials"
-          className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 transition"
+          className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 transition"
         >
           <RightPanelIcon />
         </button>

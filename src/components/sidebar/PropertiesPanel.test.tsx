@@ -62,10 +62,40 @@ describe('PropertiesPanel', () => {
     expect(screen.getByText('Switches / Gangs (2)')).toBeInTheDocument();
   });
 
+  it('renders empty state when selectedItems holds a stale ID', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
+
+    render(
+      <ProjectProvider>
+        <PropertiesPanel
+          selectedItems={[{ id: 'missing_id', kind: 'symbol' }]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('No element selected')).toBeInTheDocument();
+  });
+
   it('renders multi-selection actions and invokes callbacks', async () => {
     const user = userEvent.setup();
     const onGroup = vi.fn();
     const onDeleteSelected = vi.fn();
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...EMPTY_PROJECT_STATE,
+        symbols: [
+          normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 100, y: 100 }),
+          normalizeSymbol({ id: 's2', type: 'outlet_low', x: 140, y: 100 }),
+        ],
+      })
+    );
 
     render(
       <ProjectProvider>

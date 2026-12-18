@@ -54,4 +54,22 @@ describe('SchedulePanel', () => {
     await user.click(screen.getByLabelText('By room'));
     expect(screen.getByText('KITCHEN')).toBeInTheDocument();
   });
+
+  it('shows empty states when the project has no circuits or materials', async () => {
+    const user = userEvent.setup();
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
+
+    render(
+      <ProjectProvider>
+        <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('No circuits yet')).toBeInTheDocument();
+    expect(screen.getByText('No materials yet')).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('By room'));
+    expect(screen.getByText('No materials yet')).toBeInTheDocument();
+  });
 });

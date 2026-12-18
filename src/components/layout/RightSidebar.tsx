@@ -39,7 +39,7 @@ export function RightSidebar({
 
   return (
     <aside
-      className={`fixed lg:static inset-y-14 right-0 w-80 max-w-[88vw] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex flex-col shrink-0 z-30 lg:z-10 overflow-hidden shadow-2xl lg:shadow-none transition-transform duration-200 ${
+      className={`absolute lg:static inset-y-0 right-0 w-80 max-w-[88vw] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex flex-col shrink-0 z-30 lg:z-10 overflow-hidden shadow-2xl lg:shadow-none transition-transform duration-200 ${
         openMobile ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'
       } ${hiddenDesktop ? 'lg:hidden' : ''}`}
     >
@@ -95,7 +95,7 @@ export function RightSidebar({
 
       <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 flex items-center justify-between shrink-0">
         <span className="font-display text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-          Puxa<span className="text-[#EA580C]">Fio</span> • NBR
+          Puxa<span className="text-[#EA580C]">Fio</span> NBR
         </span>
         <button
           type="button"

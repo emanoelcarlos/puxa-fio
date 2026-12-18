@@ -175,7 +175,7 @@ export function normalizeText(raw: RawTextInput): RoomTextItem {
     id: raw.id || uid('txt'),
     x: Number(raw.x) || 0,
     y: Number(raw.y) || 0,
-    label: String(raw.label ?? raw.text ?? raw.name ?? 'AMBIENTE').toUpperCase(),
+    label: String(raw.label ?? raw.text ?? raw.name ?? 'ROOM').toUpperCase(),
     area: raw.area ?? '',
     color: raw.color ?? '',
     fontSize: Number(raw.fontSize) || 11,

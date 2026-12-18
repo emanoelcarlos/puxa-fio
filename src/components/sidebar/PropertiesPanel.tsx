@@ -83,7 +83,9 @@ export function PropertiesPanel({
     });
   };
 
-  if (selectedItems.length === 0) {
+  const validSelected = selectedItems.filter((ref) => Boolean(findObj(ref)));
+
+  if (validSelected.length === 0) {
     return (
       <div className="text-center py-8 px-3 space-y-3">
         <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No element selected</p>
@@ -128,15 +130,13 @@ export function PropertiesPanel({
     );
   }
 
-  if (selectedItems.length > 1) {
+  if (validSelected.length > 1) {
     return (
       <div className="space-y-3.5">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] font-semibold">
-              MULTI-SELECT
-            </span>
-            <h2 className="font-bold text-sm mt-1">{selectedItems.length} elements selected</h2>
+          <div className="min-w-0">
+            <h2 className="font-bold text-sm">{validSelected.length} elements selected</h2>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Multi-selection</p>
           </div>
           <button
             type="button"
@@ -184,9 +184,8 @@ export function PropertiesPanel({
     );
   }
 
-  const singleRef = selectedItems[0];
-  const singleObj = findObj(singleRef);
-  if (!singleObj) return null;
+  const singleRef = validSelected[0];
+  const singleObj = findObj(singleRef)!;
 
   const renderTitle = () => {
     switch (singleRef.kind) {
@@ -210,12 +209,21 @@ export function PropertiesPanel({
     }
   };
 
-  const renderBadge = () => {
-    if (singleRef.kind === 'symbol') {
-      const sym = singleObj as SymbolItem;
-      return SYMBOL_CATALOG[sym.type]?.isArch ? 'ARCHITECTURE' : 'NBR SYMBOL';
+  const renderTypeLabel = () => {
+    switch (singleRef.kind) {
+      case 'symbol': {
+        const sym = singleObj as SymbolItem;
+        return SYMBOL_CATALOG[sym.type]?.isArch ? 'Architecture' : 'NBR Symbol';
+      }
+      case 'text':
+        return 'Room Label';
+      case 'conduit':
+        return 'Conduit';
+      case 'wall':
+        return 'Wall';
+      case 'image':
+        return 'Reference Image';
     }
-    return singleRef.kind.toUpperCase();
   };
 
   const roomOptions = Array.from(
@@ -224,12 +232,10 @@ export function PropertiesPanel({
 
   return (
     <div className="space-y-3.5">
-      <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] font-semibold">
-            {renderBadge()}
-          </span>
-          <h2 className="font-bold text-sm mt-1">{renderTitle()}</h2>
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="min-w-0">
+          <h2 className="font-bold text-sm truncate">{renderTitle()}</h2>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">{renderTypeLabel()}</p>
         </div>
         <button
           type="button"

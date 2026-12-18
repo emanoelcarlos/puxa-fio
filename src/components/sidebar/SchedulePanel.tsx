@@ -20,6 +20,12 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
 
   const schedule = useMemo(() => computeScheduleAndBom(doc), [doc]);
 
+  const circuitKeys = Object.keys(schedule.circuits).sort();
+  const bomEntries = Object.entries(schedule.bom);
+  const visibleRooms = Object.keys(schedule.bomByRoomMap).filter(
+    (r) => Object.keys(schedule.bomByRoomMap[r]).length > 0 || r !== UNASSIGNED_ROOM
+  );
+
   const handleRoomDrop = (targetRoom: string) => {
     if (!dragPayload || dragPayload.fromRoom === targetRoom) return;
     commit((d) => ({
@@ -39,44 +45,50 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
       <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-bold">Electrical Summary</h2>
-          <span className="font-mono text-xs font-bold text-[#C2410C] dark:text-[#FB923C]">
+          <span className="font-mono text-xs font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C]">
             {schedule.totalVA} VA
           </span>
         </div>
         <div className="grid grid-cols-3 pt-1 text-center divide-x divide-slate-200 dark:divide-slate-700">
           <div className="px-2 py-1">
-            <div className="font-mono font-bold text-sm">{schedule.lights}</div>
-            <div className="text-[11px] text-slate-500">Lighting</div>
+            <div className="font-mono font-bold text-sm tabular-nums">{schedule.lights}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Lighting</div>
           </div>
           <div className="px-2 py-1">
-            <div className="font-mono font-bold text-sm">{schedule.outlets}</div>
-            <div className="text-[11px] text-slate-500">Outlets</div>
+            <div className="font-mono font-bold text-sm tabular-nums">{schedule.outlets}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Outlets</div>
           </div>
           <div className="px-2 py-1">
-            <div className="font-mono font-bold text-sm">{schedule.conduitMeters.toFixed(1)}m</div>
-            <div className="text-[11px] text-slate-500">Conduits</div>
+            <div className="font-mono font-bold text-sm tabular-nums">{schedule.conduitMeters.toFixed(1)}m</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Conduits</div>
           </div>
         </div>
       </div>
 
       <div>
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
           Circuits (Panel)
         </h2>
-        <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-          <table className="w-full text-left text-[11px]">
-            <thead className="bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold">
-              <tr>
-                <th className="py-1.5 px-2">Circ.</th>
-                <th className="py-1.5 px-2">Pts</th>
-                <th className="py-1.5 px-2 text-right">Power</th>
-                <th className="py-1.5 px-2 text-right">I (127V)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono tabular-nums">
-              {Object.keys(schedule.circuits)
-                .sort()
-                .map((circuitKey) => {
+        {circuitKeys.length === 0 ? (
+          <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-center">
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No circuits yet</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              Place lights, outlets, or loads with a circuit tag to calculate panel demand.
+            </p>
+          </div>
+        ) : (
+          <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <table className="w-full text-left text-[11px]">
+              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold">
+                <tr>
+                  <th className="py-1.5 px-2">Circ.</th>
+                  <th className="py-1.5 px-2">Pts</th>
+                  <th className="py-1.5 px-2 text-right">Power</th>
+                  <th className="py-1.5 px-2 text-right">I (127V)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono tabular-nums">
+                {circuitKeys.map((circuitKey) => {
                   const circuit = schedule.circuits[circuitKey];
                   return (
                     <tr key={circuitKey}>
@@ -89,14 +101,15 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
                     </tr>
                   );
                 })}
-            </tbody>
-          </table>
-        </div>
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div>
         <div className="flex items-center justify-between mb-2">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Bill of Materials
           </h2>
           <label className="flex items-center gap-1.5 text-[11px] font-medium cursor-pointer select-none">
@@ -111,50 +124,75 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
         </div>
 
         {doc.bomByRoom ? (
-          <ul className="space-y-2 text-xs">
-            {Object.keys(schedule.bomByRoomMap)
-              .filter((r) => Object.keys(schedule.bomByRoomMap[r]).length > 0 || r !== UNASSIGNED_ROOM)
-              .map((room) => (
-                <li
-                  key={room}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    handleRoomDrop(room);
-                  }}
-                  className="space-y-1 p-1.5 rounded-xl border border-transparent hover:border-[#EA580C]/40 transition"
-                >
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#C2410C] dark:text-[#FB923C] px-1 flex justify-between">
-                    <span>{room}</span>
-                    <span className="text-[10px] font-normal text-slate-400">drop here</span>
-                  </div>
-                  <ul className="space-y-1">
-                    {Object.entries(schedule.bomByRoomMap[room]).map(([name, qty]) => (
-                      <li
-                        key={name}
-                        draggable
-                        onDragStart={() => setDragPayload({ label: name, fromRoom: room })}
-                        onClick={() => {
-                          const matched: SelectionRef[] = doc.symbols
-                            .filter((s) => getBomItemLabel(s) === name && getSymbolRoomName(s, doc.texts) === room)
-                            .map((s) => ({ id: s.id, kind: 'symbol' }));
-                          setSelectedItems(matched);
-                          showToast(`${matched.length} item(s) selected`);
-                        }}
-                        className="flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-[#EA580C]/10 cursor-pointer transition"
-                      >
-                        <span className="text-slate-400 text-[11px] cursor-grab">⋮⋮</span>
-                        <span className="flex-1 leading-snug">{name}</span>
-                        <span className="font-mono font-bold text-[#C2410C] dark:text-[#FB923C]">{qty}x</span>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-          </ul>
+          visibleRooms.length === 0 ? (
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-center">
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No materials yet</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Add NBR symbols and room labels on the plan to generate the room-by-room list.
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-2 text-xs">
+              {visibleRooms.map((room) => {
+                const roomItems = Object.entries(schedule.bomByRoomMap[room]);
+                return (
+                  <li
+                    key={room}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleRoomDrop(room);
+                    }}
+                    className="space-y-1 p-1.5 rounded-xl border border-transparent hover:border-[#EA580C]/40 transition"
+                  >
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#C2410C] dark:text-[#FB923C] px-1 flex justify-between">
+                      <span>{room}</span>
+                      <span className="text-[10px] font-normal text-slate-400">drop here</span>
+                    </div>
+                    {roomItems.length === 0 ? (
+                      <p className="px-2 py-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        No electrical items in this room
+                      </p>
+                    ) : (
+                      <ul className="space-y-1">
+                        {roomItems.map(([name, qty]) => (
+                          <li
+                            key={name}
+                            draggable
+                            onDragStart={() => setDragPayload({ label: name, fromRoom: room })}
+                            onClick={() => {
+                              const matched: SelectionRef[] = doc.symbols
+                                .filter((s) => getBomItemLabel(s) === name && getSymbolRoomName(s, doc.texts) === room)
+                                .map((s) => ({ id: s.id, kind: 'symbol' }));
+                              setSelectedItems(matched);
+                              showToast(`${matched.length} item(s) selected`);
+                            }}
+                            className="flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-[#EA580C]/10 cursor-pointer transition"
+                          >
+                            <span className="text-slate-400 text-[11px] cursor-grab">⋮⋮</span>
+                            <span className="flex-1 leading-snug">{name}</span>
+                            <span className="font-mono font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C]">
+                              {qty}x
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )
+        ) : bomEntries.length === 0 ? (
+          <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-center">
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No materials yet</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              Place symbols from the left catalog to populate the bill of materials.
+            </p>
+          </div>
         ) : (
           <ul className="space-y-1.5 text-xs">
-            {Object.entries(schedule.bom).map(([name, qty]) => (
+            {bomEntries.map(([name, qty]) => (
               <li
                 key={name}
                 onClick={() => {
@@ -167,7 +205,7 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
                 className="flex items-center justify-between py-1.5 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-[#EA580C]/10 cursor-pointer transition"
               >
                 <span className="pr-2 leading-snug">{name}</span>
-                <span className="font-mono font-bold text-[#C2410C] dark:text-[#FB923C] shrink-0">
+                <span className="font-mono font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C] shrink-0">
                   {qty}x
                 </span>
               </li>

@@ -2,6 +2,10 @@ import type { ContextMenuPosition, FlipAxis, LayerDirection } from '../../types/
 
 interface CanvasContextMenuProps {
   position: ContextMenuPosition | null;
+  hasSelection: boolean;
+  hasSelectedSymbols: boolean;
+  canGroup: boolean;
+  canUngroup: boolean;
   onClose: () => void;
   onRotate: (deg: number) => void;
   onFlip: (axis: FlipAxis) => void;
@@ -14,6 +18,10 @@ interface CanvasContextMenuProps {
 
 export function CanvasContextMenu({
   position,
+  hasSelection,
+  hasSelectedSymbols,
+  canGroup,
+  canUngroup,
   onClose,
   onRotate,
   onFlip,
@@ -30,6 +38,9 @@ export function CanvasContextMenu({
     onClose();
   };
 
+  const itemClass =
+    'w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent transition';
+
   return (
     <div
       style={{ left: position.x, top: position.y }}
@@ -37,24 +48,27 @@ export function CanvasContextMenu({
     >
       <button
         type="button"
+        disabled={!hasSelectedSymbols}
         onClick={() => run(() => onRotate(45))}
-        className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 flex justify-between"
+        className={`${itemClass} flex justify-between`}
       >
         <span>Rotate 45°</span>
         <span className="font-mono text-slate-400">R</span>
       </button>
       <button
         type="button"
+        disabled={!hasSelectedSymbols}
         onClick={() => run(() => onFlip('horizontal'))}
-        className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 flex justify-between"
+        className={`${itemClass} flex justify-between`}
       >
         <span>Flip Horizontal</span>
         <span className="font-mono text-slate-400">H</span>
       </button>
       <button
         type="button"
+        disabled={!hasSelectedSymbols}
         onClick={() => run(() => onFlip('vertical'))}
-        className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 flex justify-between"
+        className={`${itemClass} flex justify-between`}
       >
         <span>Flip Vertical</span>
         <span className="font-mono text-slate-400">Y</span>
@@ -64,29 +78,33 @@ export function CanvasContextMenu({
 
       <button
         type="button"
+        disabled={!canGroup}
         onClick={() => run(onGroup)}
-        className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+        className={itemClass}
       >
         Group Selection
       </button>
       <button
         type="button"
+        disabled={!canUngroup}
         onClick={() => run(onUngroup)}
-        className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+        className={itemClass}
       >
         Ungroup
       </button>
       <button
         type="button"
+        disabled={!hasSelection}
         onClick={() => run(() => onChangeLayer('top'))}
-        className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+        className={itemClass}
       >
         Bring to Front
       </button>
       <button
         type="button"
+        disabled={!hasSelection}
         onClick={() => run(() => onChangeLayer('bottom'))}
-        className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+        className={itemClass}
       >
         Send to Back
       </button>
@@ -96,14 +114,15 @@ export function CanvasContextMenu({
       <button
         type="button"
         onClick={() => run(onFitToScreen)}
-        className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+        className={itemClass}
       >
         Fit Plan to Screen
       </button>
       <button
         type="button"
+        disabled={!hasSelection}
         onClick={() => run(onDelete)}
-        className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+        className="w-full px-3 py-1.5 text-left text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent transition"
       >
         Delete Selected
       </button>

@@ -28,6 +28,11 @@ export function useEditorShortcuts({
 }: UseEditorShortcutsOptions): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onEscape();
+        return;
+      }
+
       const activeTag = document.activeElement?.tagName;
       if (activeTag && ['INPUT', 'SELECT', 'TEXTAREA'].includes(activeTag)) return;
 
@@ -65,8 +70,6 @@ export function useEditorShortcuts({
         setTool('ruler');
       } else if (key === 'a' && !e.ctrlKey && !e.metaKey) {
         setTool('area');
-      } else if (e.key === 'Escape') {
-        onEscape();
       }
     };
 

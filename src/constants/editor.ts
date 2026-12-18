@@ -4,10 +4,10 @@ export const PIXELS_PER_METER = 60;
 export const STORAGE_KEY = 'eletrocad_nbr_v3';
 export const THEME_KEY = 'puxafio_theme';
 export const MAX_HISTORY_ENTRIES = 50;
-export const UNASSIGNED_ROOM = 'SEM CÔMODO DEFINIDO';
+export const UNASSIGNED_ROOM = 'UNASSIGNED';
 
 export const EMPTY_PROJECT_STATE: ProjectDocument = {
-  projectName: 'Projeto Elétrico',
+  projectName: 'Electrical Project',
   gridStepMeters: 0.25,
   snapEnabled: true,
   globalSymbolScale: 0.7,

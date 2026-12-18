@@ -38,4 +38,26 @@ describe('LeftSidebar', () => {
     await user.click(screen.getByRole('button', { name: 'Load Sample' }));
     expect(onLoadExample).toHaveBeenCalledTimes(1);
   });
+
+  it('shows an empty state when no symbols match the filter and allows clearing it', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <LeftSidebar
+        openMobile={false}
+        hiddenDesktop={false}
+        onCloseMobile={vi.fn()}
+        onAddSymbol={vi.fn()}
+        onClear={vi.fn()}
+        onLoadExample={vi.fn()}
+      />
+    );
+
+    const searchInput = screen.getByPlaceholderText(/Filter symbols/i);
+    await user.type(searchInput, 'nonexistent-xyz');
+
+    expect(screen.getByText(/No symbols match/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear filter' }));
+    expect(screen.getByText('Ceiling Light Point')).toBeInTheDocument();
+  });
 });

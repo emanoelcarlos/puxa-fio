@@ -3,11 +3,14 @@ import { EMPTY_PROJECT_STATE, PIXELS_PER_METER } from '../constants/editor';
 import type { WallItem } from '../types/project';
 import {
   distToSegment,
+  expandSelectionWithGroups,
   getAllLayeredItems,
+  getRotateHandlePos,
   getSymbolLabelText,
   getWallDoorCuts,
   getWallOffsetForSymbol,
   hitTestElements,
+  hitTestSelectedHandle,
   snapPointToGrid,
   snapToNearestWall,
 } from './geometry';
@@ -85,5 +88,41 @@ describe('geometry utilities', () => {
     expect(hitTestElements(doc, { x: 102, y: 102 })).toEqual({ id: 's1', kind: 'symbol' });
     expect(hitTestElements(doc, { x: 250, y: 250 })).toEqual({ id: 't1', kind: 'text' });
     expect(hitTestElements(doc, { x: 500, y: 500 })).toBeNull();
+  });
+
+  it('hit-tests selected rotation and conduit curve handles and expands group selections', () => {
+    const sym = normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 100, y: 100, rotation: 0 });
+    const sym2 = normalizeSymbol({ id: 's2', type: 'outlet_low', x: 160, y: 100 });
+    const cond = normalizeConduit({ id: 'c1', x1: 10, y1: 10, x2: 110, y2: 10, cx: 60, cy: 40 });
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      symbols: [sym, sym2],
+      conduits: [cond],
+      groups: [
+        {
+          id: 'g1',
+          members: [
+            { id: 's1', kind: 'symbol' as const },
+            { id: 's2', kind: 'symbol' as const },
+          ],
+        },
+      ],
+    };
+
+    const rh = getRotateHandlePos(sym, doc.globalSymbolScale);
+    expect(hitTestSelectedHandle(doc, [{ id: 's1', kind: 'symbol' }], rh)).toEqual({
+      type: 'rotate',
+      symbolId: 's1',
+    });
+
+    expect(hitTestSelectedHandle(doc, [{ id: 'c1', kind: 'conduit' }], { x: 60, y: 40 })).toEqual({
+      type: 'conduit-control',
+      conduitId: 'c1',
+    });
+
+    expect(expandSelectionWithGroups(doc, { id: 's1', kind: 'symbol' })).toEqual([
+      { id: 's1', kind: 'symbol' },
+      { id: 's2', kind: 'symbol' },
+    ]);
   });
 });

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { SYMBOL_CATALOG } from '../../constants/symbolCatalog';
-import type { SymbolMeta } from '../../types/project';
+import { CATEGORY_LABELS, SYMBOL_CATALOG } from '../../constants/symbolCatalog';
+import type { SymbolCategory, SymbolMeta } from '../../types/project';
 
 interface CatalogEntry extends SymbolMeta {
   type: string;
@@ -30,10 +30,12 @@ export function LeftSidebar({
     const acc: Record<string, CatalogEntry[]> = {};
 
     Object.entries(SYMBOL_CATALOG).forEach(([type, meta]) => {
+      const categoryLabel = CATEGORY_LABELS[meta.category] || meta.category;
       if (
         query &&
         !meta.name.toLowerCase().includes(query) &&
         !meta.category.toLowerCase().includes(query) &&
+        !categoryLabel.toLowerCase().includes(query) &&
         !type.toLowerCase().includes(query)
       ) {
         return;
@@ -45,9 +47,11 @@ export function LeftSidebar({
     return acc;
   }, [search]);
 
+  const groupedEntries = Object.entries(grouped);
+
   return (
     <aside
-      className={`fixed lg:static inset-y-14 left-0 w-72 max-w-[85vw] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0 z-30 lg:z-10 overflow-hidden shadow-2xl lg:shadow-none transition-transform duration-200 select-none ${
+      className={`absolute lg:static inset-y-0 left-0 w-72 max-w-[85vw] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0 z-30 lg:z-10 overflow-hidden shadow-2xl lg:shadow-none transition-transform duration-200 select-none ${
         openMobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
       } ${hiddenDesktop ? 'lg:hidden' : ''}`}
     >
@@ -81,42 +85,60 @@ export function LeftSidebar({
       </div>
 
       <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
-        {Object.entries(grouped).map(([category, items]) => (
-          <div key={category}>
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 px-1">
-              {category}
-            </h3>
-            <div className="grid grid-cols-2 gap-1.5">
-              {items.map((item) => (
-                <button
-                  key={item.type}
-                  type="button"
-                  draggable
-                  onDragStart={(e) => e.dataTransfer.setData('text/plain', item.type)}
-                  onClick={() => {
-                    onAddSymbol(item.type);
-                    if (window.innerWidth < 1024) onCloseMobile();
-                  }}
-                  title={item.name}
-                  className="p-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-[#EA580C] hover:bg-[#EA580C]/5 text-left transition flex flex-col gap-1"
-                >
-                  <span className="text-[11px] font-semibold leading-snug line-clamp-2 text-slate-700 dark:text-slate-200">
-                    {item.name}
-                  </span>
-                  {item.defaultPower > 0 ? (
-                    <span className="font-mono text-[11px] text-[#C2410C] dark:text-[#FB923C]">
-                      {item.defaultPower} VA
-                    </span>
-                  ) : (
-                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                      {item.defaultCircuit || 'NBR'}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
+        {groupedEntries.length === 0 ? (
+          <div className="py-8 px-3 text-center space-y-2">
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              No symbols match &ldquo;{search.trim()}&rdquo;
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Try searching by NBR code, category, or component name.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="mt-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition"
+            >
+              Clear filter
+            </button>
           </div>
-        ))}
+        ) : (
+          groupedEntries.map(([category, items]) => (
+            <div key={category}>
+              <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 px-1">
+                {CATEGORY_LABELS[category as SymbolCategory] ?? category}
+              </h3>
+              <div className="grid grid-cols-2 gap-1.5">
+                {items.map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    draggable
+                    onDragStart={(e) => e.dataTransfer.setData('text/plain', item.type)}
+                    onClick={() => {
+                      onAddSymbol(item.type);
+                      if (window.innerWidth < 1024) onCloseMobile();
+                    }}
+                    title={item.name}
+                    className="p-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-[#EA580C] hover:bg-[#EA580C]/5 text-left transition flex flex-col gap-1"
+                  >
+                    <span className="text-[11px] font-semibold leading-snug line-clamp-2 text-slate-700 dark:text-slate-200">
+                      {item.name}
+                    </span>
+                    {item.defaultPower > 0 ? (
+                      <span className="font-mono text-[11px] text-[#C2410C] dark:text-[#FB923C]">
+                        {item.defaultPower} VA
+                      </span>
+                    ) : (
+                      <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        {item.defaultCircuit || 'NBR'}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
       </div>
 
       <div className="p-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 flex items-center gap-1.5 shrink-0">

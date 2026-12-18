@@ -43,6 +43,7 @@ function createInitialInteractionState(): CanvasInteractionState {
     selectedItems: [],
     isPanning: false,
     isDragging: false,
+    dragHandle: { type: 'move' },
     isDrawing: false,
     isMarquee: false,
     spacePressed: false,
@@ -85,6 +86,7 @@ function EditorWorkspace() {
   const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const viewRef = useRef<ViewportState>({ scale: 1.0, offsetX: 60, offsetY: 50 });
   const interactRef = useRef<CanvasInteractionState>(createInitialInteractionState());
+  const pendingFitRef = useRef(true);
 
   useEffect(() => {
     interactRef.current.tool = tool;
@@ -93,6 +95,27 @@ function EditorWorkspace() {
   useEffect(() => {
     interactRef.current.selectedItems = selectedItems;
   }, [selectedItems]);
+
+  useEffect(() => {
+    setSelectedItems((prev) => {
+      if (prev.length === 0) return prev;
+      const valid = prev.filter((ref) => {
+        switch (ref.kind) {
+          case 'symbol':
+            return doc.symbols.some((x) => x.id === ref.id);
+          case 'wall':
+            return doc.walls.some((x) => x.id === ref.id);
+          case 'conduit':
+            return doc.conduits.some((x) => x.id === ref.id);
+          case 'text':
+            return doc.texts.some((x) => x.id === ref.id);
+          case 'image':
+            return doc.images.some((x) => x.id === ref.id);
+        }
+      });
+      return valid.length === prev.length ? prev : valid;
+    });
+  }, [doc]);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -173,7 +196,11 @@ function EditorWorkspace() {
 
     const cw = Math.max(40, maxX - minX);
     const ch = Math.max(40, maxY - minY);
-    const scale = Math.max(0.15, Math.min(3.0, Math.min((rect.width - 110) / cw, (rect.height - 110) / ch)));
+    const padX = Math.min(96, Math.max(32, rect.width * 0.1));
+    const padY = Math.min(120, Math.max(88, rect.height * 0.14));
+    const availW = Math.max(40, rect.width - padX);
+    const availH = Math.max(40, rect.height - padY);
+    const scale = Math.max(0.15, Math.min(3.0, Math.min(availW / cw, availH / ch)));
     viewRef.current = {
       scale,
       offsetX: rect.width / 2 - ((minX + maxX) / 2) * scale,
@@ -182,6 +209,20 @@ function EditorWorkspace() {
     setZoomInput(`${Math.round(scale * 100)}%`);
     draw();
   }, [doc, draw]);
+
+  useEffect(() => {
+    if (!pendingFitRef.current) return;
+    const raf = window.requestAnimationFrame(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        pendingFitRef.current = false;
+        fitToScreen();
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [doc, fitToScreen]);
 
   const addSymbolAt = useCallback(
     (type: string, wx: number, wy: number) => {
@@ -335,12 +376,15 @@ function EditorWorkspace() {
   );
 
   const handleEscape = useCallback(() => {
-    setExportOpen(false);
-    setSettingsOpen(false);
-    setAboutOpen(false);
-    setContextMenu(null);
+    if (exportOpen || settingsOpen || aboutOpen || contextMenu) {
+      setExportOpen(false);
+      setSettingsOpen(false);
+      setAboutOpen(false);
+      setContextMenu(null);
+      return;
+    }
     setSelectedItems([]);
-  }, []);
+  }, [exportOpen, settingsOpen, aboutOpen, contextMenu]);
 
   useEditorShortcuts({
     interactRef,
@@ -366,6 +410,7 @@ function EditorWorkspace() {
         } & Partial<ProjectDocument>;
         const data = parsed.state || parsed;
         commit(normalizeProjectDocument(data));
+        pendingFitRef.current = true;
         setSelectedItems([]);
         showToast('JSON project loaded');
       } catch {
@@ -430,7 +475,7 @@ function EditorWorkspace() {
               setLeftOpenMobile(false);
               setRightOpenMobile(false);
             }}
-            className="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px] z-20 lg:hidden"
+            className="absolute inset-0 bg-slate-950/40 z-20 lg:hidden"
           />
         )}
 
@@ -451,6 +496,7 @@ function EditorWorkspace() {
           }}
           onLoadExample={() => {
             commit(createDefaultExampleProject());
+            pendingFitRef.current = true;
             setSelectedItems([]);
             showToast('Sample floor plan loaded');
           }}
@@ -508,6 +554,12 @@ function EditorWorkspace() {
 
       <CanvasContextMenu
         position={contextMenu}
+        hasSelection={selectedItems.length > 0}
+        hasSelectedSymbols={selectedItems.some((i) => i.kind === 'symbol')}
+        canGroup={selectedItems.length >= 2}
+        canUngroup={doc.groups.some((g) =>
+          g.members.some((m) => selectedItems.some((s) => s.id === m.id && s.kind === m.kind))
+        )}
         onClose={() => setContextMenu(null)}
         onRotate={rotateSelected}
         onFlip={flipSelected}
@@ -526,12 +578,16 @@ function EditorWorkspace() {
         onExportPng={() => {
           const canvas = canvasRef.current;
           if (!canvas) return;
-          exportCanvasPng(canvas, () => {
-            setExportOpen(false);
-            showToast(
-              includeBomPng ? 'PNG image exported with bill of materials' : 'PNG image exported'
-            );
-          });
+          exportCanvasPng(
+            canvas,
+            () => {
+              setExportOpen(false);
+              showToast(
+                includeBomPng ? 'PNG image exported with bill of materials' : 'PNG image exported'
+              );
+            },
+            { doc, includeBom: includeBomPng, isDark }
+          );
         }}
         onExportSvg={() => {
           const canvas = canvasRef.current;
