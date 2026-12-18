@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { EMPTY_PROJECT_STATE, PIXELS_PER_METER } from '../constants/editor';
+import type { WallItem } from '../types/project';
+import {
+  distToSegment,
+  getAllLayeredItems,
+  getSymbolLabelText,
+  getWallDoorCuts,
+  getWallOffsetForSymbol,
+  hitTestElements,
+  snapPointToGrid,
+  snapToNearestWall,
+} from './geometry';
+import { normalizeConduit, normalizeSymbol, normalizeText, normalizeWall } from './normalize';
+
+describe('geometry utilities', () => {
+  it('snaps points to the configured grid step when enabled', () => {
+    const stepM = 0.5; // 30 px at 60 px/m
+    expect(snapPointToGrid({ x: 44, y: 76 }, stepM, true)).toEqual({ x: 30, y: 90 });
+    expect(snapPointToGrid({ x: 44, y: 76 }, stepM, false)).toEqual({ x: 44, y: 76 });
+  });
+
+  it('computes distance from point to line segment', () => {
+    expect(distToSegment(5, 3, 0, 0, 10, 0)).toBe(3);
+    expect(distToSegment(14, 3, 0, 0, 10, 0)).toBe(5);
+  });
+
+  it('snaps to nearest wall and offsets mounted symbols outside the wall face', () => {
+    const walls: WallItem[] = [
+      normalizeWall({ id: 'w1', x1: 0, y1: 100, x2: 300, y2: 100, thickness: 8 }),
+    ];
+
+    const snap = snapToNearestWall(walls, 150, 106, 20);
+    expect(snap).not.toBeNull();
+    expect(snap?.x).toBe(150);
+    expect(snap?.y).toBe(100);
+    expect(snap?.rotation).toBe(0);
+
+    const adjusted = getWallOffsetForSymbol('outlet_low', snap!, 150, 112);
+    expect(adjusted.y).toBeCloseTo(104.5, 1);
+  });
+
+  it('formats symbol labels according to NBR conventions', () => {
+    const ac = normalizeSymbol({ type: 'ac_point', circuit: 'C4', power: 1500 });
+    expect(getSymbolLabelText(ac)).toBe('AC C4 1500VA');
+
+    const standardOutlet = normalizeSymbol({
+      type: 'outlet_low',
+      circuit: 'C2',
+      power: 100,
+    });
+    expect(getSymbolLabelText(standardOutlet)).toBe('C2');
+
+    const door = normalizeSymbol({ type: 'door' });
+    expect(getSymbolLabelText(door)).toBe('');
+  });
+
+  it('creates wall cuts for aligned windows and doors', () => {
+    const wall = normalizeWall({ id: 'w1', x1: 0, y1: 0, x2: 300, y2: 0 });
+    const win = normalizeSymbol({
+      type: 'window',
+      x: 150,
+      y: 0,
+      rotation: 0,
+      widthMeters: 1.0,
+    });
+
+    const cuts = getWallDoorCuts(wall, [win], 0.7);
+    expect(cuts).toEqual([[150 - PIXELS_PER_METER / 2, 150 + PIXELS_PER_METER / 2]]);
+  });
+
+  it('orders layered items by zIndex and hit-tests topmost elements first', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      walls: [normalizeWall({ id: 'w1', x1: 0, y1: 100, x2: 200, y2: 100, zIndex: 10 })],
+      symbols: [normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 100, y: 100, zIndex: 30 })],
+      conduits: [normalizeConduit({ id: 'c1', x1: 0, y1: 0, x2: 50, y2: 50, cx: 25, cy: 10, zIndex: 20 })],
+      texts: [normalizeText({ id: 't1', x: 250, y: 250, label: 'HALL', zIndex: 40 })],
+    };
+
+    const ordered = getAllLayeredItems(doc);
+    expect(ordered.map((e) => e.item.id)).toEqual(['w1', 'c1', 's1', 't1']);
+
+    // Symbol sits on top of wall at (100, 100)
+    expect(hitTestElements(doc, { x: 102, y: 102 })).toEqual({ id: 's1', kind: 'symbol' });
+    expect(hitTestElements(doc, { x: 250, y: 250 })).toEqual({ id: 't1', kind: 'text' });
+    expect(hitTestElements(doc, { x: 500, y: 500 })).toBeNull();
+  });
+});

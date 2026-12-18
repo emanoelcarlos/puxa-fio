@@ -1,0 +1,93 @@
+import { useProject } from '../../context/ProjectContext';
+import { Modal } from '../common/Modal';
+
+interface SettingsModalProps {
+  open: boolean;
+  onClose: () => void;
+  isDark: boolean;
+  onToggleTheme: () => void;
+}
+
+export function SettingsModal({ open, onClose, isDark, onToggleTheme }: SettingsModalProps) {
+  const { doc, commit } = useProject();
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Editor Settings"
+      footer={
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition"
+        >
+          Done
+        </button>
+      }
+    >
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-xs font-semibold">Interface Theme</div>
+            <div className="text-[11px] text-slate-500">Switch between light and dark mode</div>
+          </div>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+          >
+            {isDark ? 'Dark Mode' : 'Light Mode'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="space-y-1">
+            <span className="text-xs font-semibold">Grid Step</span>
+            <select
+              value={Number(doc.gridStepMeters).toFixed(2)}
+              onChange={(e) => commit((d) => ({ ...d, gridStepMeters: Number(e.target.value) }))}
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+            >
+              <option value="0.10">0.10 m</option>
+              <option value="0.25">0.25 m</option>
+              <option value="0.50">0.50 m</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="text-xs font-semibold">Symbol Size</span>
+            <select
+              value={Number(doc.globalSymbolScale).toFixed(2)}
+              onChange={(e) => commit((d) => ({ ...d, globalSymbolScale: Number(e.target.value) }))}
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+            >
+              <option value="0.55">55%</option>
+              <option value="0.70">70%</option>
+              <option value="0.85">85%</option>
+              <option value="1.00">100%</option>
+              <option value="1.20">120%</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-xs font-semibold">
+            <span>Zoom Sensitivity</span>
+            <span className="font-mono text-[#C2410C] dark:text-[#FB923C]">
+              {Math.round((doc.scrollSensitivity ?? 0.35) * 100)}%
+            </span>
+          </div>
+          <input
+            type="range"
+            min="5"
+            max="150"
+            step="5"
+            value={Math.round((doc.scrollSensitivity ?? 0.35) * 100)}
+            onChange={(e) => commit((d) => ({ ...d, scrollSensitivity: Number(e.target.value) / 100 }))}
+            className="w-full accent-[#EA580C]"
+          />
+        </div>
+      </div>
+    </Modal>
+  );
+}

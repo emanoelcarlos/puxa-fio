@@ -1,0 +1,414 @@
+import { PIXELS_PER_METER } from '../constants/editor';
+import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
+import type { DragHandle, LayeredItem, Point2D } from '../types/editor';
+import type { ProjectDocument, SelectionRef, SymbolItem, WallItem } from '../types/project';
+import { isOutletSymbol } from './normalize';
+
+export interface WallSnapResult {
+  x: number;
+  y: number;
+  rotation: number;
+  nx: number;
+  ny: number;
+  thickness: number;
+}
+
+const SKIP_LABEL_CIRCUITS = new Set([
+  'QDC',
+  'QGLF',
+  'MED',
+  'LOG',
+  'TV',
+  'TEL',
+  'INT',
+  'PE',
+  'DR',
+  'DPS',
+]);
+
+const WALL_MOUNTED_SYMBOLS = new Set([
+  'outlet_low',
+  'outlet_mid',
+  'outlet_high',
+  'outlet_double',
+  'outlet_triple',
+  'outlet_tue',
+  'ac_point',
+  'internet_point',
+  'tv_point',
+  'tel_ext',
+  'tel_int',
+  'light_wall',
+  'switch_outlet',
+]);
+
+const FLUSH_WALL_SYMBOLS = new Set([
+  'switch_simple',
+  'switch_bipolar',
+  'switch_parallel',
+  'switch_inter',
+  'switch_double',
+  'switch_triple',
+  'push_minuteria',
+  'push_bell',
+  'sensor_presence',
+  'dimmer',
+  'qdc',
+  'qdc_aparente',
+  'qglf_embutido',
+  'qglf_aparente',
+  'box_wall',
+  'bell_siren',
+  'intercom',
+]);
+
+export const CEILING_OR_FLOOR_SYMBOLS = new Set([
+  'light_ceiling',
+  'light_recessed',
+  'light_tubular',
+  'light_tubular_emb',
+  'box_ceiling',
+  'outlet_floor',
+  'box_floor',
+]);
+
+export function getSymbolScale(symbol: SymbolItem, globalScale = 0.7): number {
+  return (globalScale || 0.7) * (symbol.scale || 1.0);
+}
+
+export function getSymbolLabelText(symbol: SymbolItem): string {
+  const meta = SYMBOL_CATALOG[symbol.type];
+  if (!meta || meta.isArch) return '';
+
+  const labels: string[] = [];
+  if (symbol.type === 'ac_point') labels.push('AC');
+  if (symbol.type === 'outlet_tue') labels.push('TUE');
+  if (symbol.type === 'light_emergency') labels.push('LE');
+  if (symbol.type === 'sensor_presence') labels.push('SP');
+  if (symbol.type === 'internet_point') {
+    const tag = (symbol.customTag !== undefined ? symbol.customTag : 'LOG').trim();
+    if (tag) labels.push(tag);
+  }
+  if (symbol.type === 'tv_point') labels.push('TV');
+  if (symbol.circuit && !SKIP_LABEL_CIRCUITS.has(symbol.circuit)) {
+    labels.push(symbol.circuit);
+  }
+  if (symbol.command) labels.push(symbol.command);
+  if (
+    symbol.power &&
+    symbol.power > 0 &&
+    !(
+      isOutletSymbol(symbol.type) &&
+      symbol.power === (symbol.outletCount || 1) * 100 &&
+      symbol.type !== 'outlet_tue' &&
+      symbol.type !== 'ac_point'
+    )
+  ) {
+    labels.push(`${symbol.power}VA`);
+  }
+
+  return labels.join(' ');
+}
+
+export function getSymbolLabelPos(symbol: SymbolItem, globalScale: number): Point2D | null {
+  const text = getSymbolLabelText(symbol);
+  if (!text) return null;
+  const sc = getSymbolScale(symbol, globalScale);
+  return {
+    x: symbol.x + 17 * sc + 3 + (symbol.labelOffsetX || 0),
+    y: symbol.y - 4 + (symbol.labelOffsetY || 0),
+  };
+}
+
+export interface LabelBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export function getSymbolLabelBounds(symbol: SymbolItem, globalScale: number): LabelBounds | null {
+  const text = getSymbolLabelText(symbol);
+  const pos = getSymbolLabelPos(symbol, globalScale);
+  if (!text || !pos) return null;
+
+  // Approximate monospace glyph width at 10px JetBrains Mono (~6.2px/char).
+  const width = Math.max(18, text.length * 6.2);
+  return {
+    x: pos.x - 4,
+    y: pos.y - 12,
+    width: width + 8,
+    height: 16,
+  };
+}
+
+export function hitTestSymbolLabel(
+  symbol: SymbolItem,
+  worldPt: Point2D,
+  globalScale: number
+): boolean {
+  const bounds = getSymbolLabelBounds(symbol, globalScale);
+  if (!bounds) return false;
+  return (
+    worldPt.x >= bounds.x &&
+    worldPt.x <= bounds.x + bounds.width &&
+    worldPt.y >= bounds.y &&
+    worldPt.y <= bounds.y + bounds.height
+  );
+}
+
+export function hitTestSelectedHandle(
+  doc: ProjectDocument,
+  selectedItems: SelectionRef[],
+  worldPt: Point2D
+): DragHandle | null {
+  const selectedSymbols = new Set(
+    selectedItems.filter((i) => i.kind === 'symbol').map((i) => i.id)
+  );
+  const selectedConduits = new Set(
+    selectedItems.filter((i) => i.kind === 'conduit').map((i) => i.id)
+  );
+  const selectedWalls = new Set(selectedItems.filter((i) => i.kind === 'wall').map((i) => i.id));
+
+  for (let i = doc.symbols.length - 1; i >= 0; i--) {
+    const sym = doc.symbols[i];
+    if (!selectedSymbols.has(sym.id)) continue;
+    const rh = getRotateHandlePos(sym, doc.globalSymbolScale);
+    if (Math.hypot(worldPt.x - rh.x, worldPt.y - rh.y) <= 9) {
+      return { type: 'rotate', symbolId: sym.id };
+    }
+    if (hitTestSymbolLabel(sym, worldPt, doc.globalSymbolScale)) {
+      return { type: 'label', symbolId: sym.id };
+    }
+  }
+
+  for (let i = doc.conduits.length - 1; i >= 0; i--) {
+    const cond = doc.conduits[i];
+    if (!selectedConduits.has(cond.id)) continue;
+    if (Math.hypot(worldPt.x - cond.cx, worldPt.y - cond.cy) <= 9) {
+      return { type: 'conduit-control', conduitId: cond.id };
+    }
+    if (Math.hypot(worldPt.x - cond.x1, worldPt.y - cond.y1) <= 9) {
+      return { type: 'conduit-p1', conduitId: cond.id };
+    }
+    if (Math.hypot(worldPt.x - cond.x2, worldPt.y - cond.y2) <= 9) {
+      return { type: 'conduit-p2', conduitId: cond.id };
+    }
+  }
+
+  for (let i = doc.walls.length - 1; i >= 0; i--) {
+    const wall = doc.walls[i];
+    if (!selectedWalls.has(wall.id)) continue;
+    if (Math.hypot(worldPt.x - wall.x1, worldPt.y - wall.y1) <= 9) {
+      return { type: 'wall-p1', wallId: wall.id };
+    }
+    if (Math.hypot(worldPt.x - wall.x2, worldPt.y - wall.y2) <= 9) {
+      return { type: 'wall-p2', wallId: wall.id };
+    }
+  }
+
+  return null;
+}
+
+export function hitTestAnySymbolLabel(doc: ProjectDocument, worldPt: Point2D): SymbolItem | null {
+  for (let i = doc.symbols.length - 1; i >= 0; i--) {
+    const sym = doc.symbols[i];
+    if (hitTestSymbolLabel(sym, worldPt, doc.globalSymbolScale)) {
+      return sym;
+    }
+  }
+  return null;
+}
+
+export function expandSelectionWithGroups(
+  doc: ProjectDocument,
+  ref: SelectionRef
+): SelectionRef[] {
+  const group = doc.groups.find((g) =>
+    g.members.some((m) => m.id === ref.id && m.kind === ref.kind)
+  );
+  return group ? group.members.map((m) => ({ ...m })) : [ref];
+}
+
+export function getRotateHandlePos(symbol: SymbolItem, globalScale: number): Point2D {
+  const sc = getSymbolScale(symbol, globalScale);
+  const rotDist = 28 * sc + 10;
+  const rad = ((symbol.rotation || 0) * Math.PI) / 180;
+  return {
+    x: symbol.x + Math.sin(rad) * rotDist,
+    y: symbol.y - Math.cos(rad) * rotDist,
+  };
+}
+
+export function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
+  const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+  if (l2 === 0) return Math.hypot(px - x1, py - y1);
+  let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
+}
+
+export function snapPointToGrid(pt: Point2D, gridStepMeters: number, enabled: boolean): Point2D {
+  if (!enabled) return pt;
+  const stepPx = (gridStepMeters || 0.25) * PIXELS_PER_METER;
+  return {
+    x: Math.round(pt.x / stepPx) * stepPx,
+    y: Math.round(pt.y / stepPx) * stepPx,
+  };
+}
+
+export function snapToNearestWall(walls: WallItem[], x: number, y: number, maxDist = 18): WallSnapResult | null {
+  let best: WallSnapResult | null = null;
+  let bestDist = maxDist;
+
+  for (const w of walls) {
+    const dx = w.x2 - w.x1;
+    const dy = w.y2 - w.y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) continue;
+
+    let t = ((x - w.x1) * dx + (y - w.y1) * dy) / lenSq;
+    t = Math.max(0.05, Math.min(0.95, t));
+    const px = w.x1 + t * dx;
+    const py = w.y1 + t * dy;
+    const d = Math.hypot(x - px, y - py);
+
+    if (d < bestDist) {
+      bestDist = d;
+      const len = Math.sqrt(lenSq);
+      best = {
+        x: px,
+        y: py,
+        rotation: Math.round((Math.atan2(dy, dx) * 180) / Math.PI),
+        nx: -dy / len,
+        ny: dx / len,
+        thickness: w.thickness || 8,
+      };
+    }
+  }
+
+  return best;
+}
+
+export function getWallOffsetForSymbol(
+  type: string,
+  wallSnap: WallSnapResult,
+  x: number,
+  y: number
+): { x: number; y: number; rotation: number } {
+  const side = (x - wallSnap.x) * wallSnap.nx + (y - wallSnap.y) * wallSnap.ny >= 0 ? 1 : -1;
+  const baseAngle = (Math.atan2(wallSnap.ny * side, wallSnap.nx * side) * 180) / Math.PI;
+
+  if (type === 'switch_outlet') {
+    const d = wallSnap.thickness / 2 + 8.5;
+    return {
+      x: wallSnap.x + wallSnap.nx * d * side,
+      y: wallSnap.y + wallSnap.ny * d * side,
+      rotation: Math.round((baseAngle + 90 + 360) % 360),
+    };
+  }
+
+  if (WALL_MOUNTED_SYMBOLS.has(type)) {
+    const d = wallSnap.thickness / 2 + 0.5;
+    return {
+      x: wallSnap.x + wallSnap.nx * d * side,
+      y: wallSnap.y + wallSnap.ny * d * side,
+      rotation: Math.round((baseAngle + (type === 'light_wall' ? 0 : 90) + 360) % 360),
+    };
+  }
+
+  if (FLUSH_WALL_SYMBOLS.has(type)) {
+    const d = wallSnap.thickness / 2;
+    return {
+      x: wallSnap.x + wallSnap.nx * d * side,
+      y: wallSnap.y + wallSnap.ny * d * side,
+      rotation: Math.round((baseAngle + 90 + 360) % 360),
+    };
+  }
+
+  return { x: wallSnap.x, y: wallSnap.y, rotation: wallSnap.rotation };
+}
+
+export function getAllLayeredItems(doc: ProjectDocument): LayeredItem[] {
+  const list: LayeredItem[] = [];
+  doc.images.forEach((item, idx) => list.push({ kind: 'image', item, order: item.zIndex ?? 10 + idx }));
+  doc.walls.forEach((item, idx) => list.push({ kind: 'wall', item, order: item.zIndex ?? 100 + idx }));
+  doc.conduits.forEach((item, idx) => list.push({ kind: 'conduit', item, order: item.zIndex ?? 200 + idx }));
+  doc.symbols.forEach((item, idx) => list.push({ kind: 'symbol', item, order: item.zIndex ?? 300 + idx }));
+  doc.texts.forEach((item, idx) => list.push({ kind: 'text', item, order: item.zIndex ?? 400 + idx }));
+  return list.sort((a, b) => a.order - b.order);
+}
+
+export function getWallDoorCuts(wall: WallItem, symbols: SymbolItem[], globalScale: number): Array<[number, number]> {
+  const dx = wall.x2 - wall.x1;
+  const dy = wall.y2 - wall.y1;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return [];
+
+  const ux = dx / len;
+  const uy = dy / len;
+  const wallAngle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const cuts: Array<[number, number]> = [];
+
+  for (const s of symbols) {
+    if (s.type !== 'door' && s.type !== 'window') continue;
+    const proj = (s.x - wall.x1) * ux + (s.y - wall.y1) * uy;
+    const perp = Math.abs(-(s.x - wall.x1) * uy + (s.y - wall.y1) * ux);
+    if (perp > 12 || proj < 0 || proj > len) continue;
+
+    const diff = Math.abs((((s.rotation || 0) - wallAngle + 540) % 360) - 180);
+    if (diff > 20 && Math.abs(diff - 180) > 20) continue;
+
+    const sc = getSymbolScale(s, globalScale);
+    if (s.type === 'door') {
+      const leafPx = 42 * sc;
+      const dir = (s.flipX ? -1 : 1) * (Math.cos((((s.rotation || 0) - wallAngle) * Math.PI) / 180) >= 0 ? 1 : -1);
+      const a = Math.max(0, Math.min(len, proj));
+      const b = Math.max(0, Math.min(len, proj + dir * leafPx));
+      cuts.push([Math.min(a, b), Math.max(a, b)]);
+    } else {
+      const halfW = ((s.widthMeters || 1.2) * PIXELS_PER_METER) / 2;
+      cuts.push([Math.max(0, proj - halfW), Math.min(len, proj + halfW)]);
+    }
+  }
+
+  return cuts.sort((a, b) => a[0] - b[0]);
+}
+
+export function hitTestElements(doc: ProjectDocument, worldPt: Point2D): SelectionRef | null {
+  const ordered = getAllLayeredItems(doc);
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const { kind, item } = ordered[i];
+    if (kind === 'symbol' && Math.hypot(worldPt.x - item.x, worldPt.y - item.y) < 18) {
+      return { id: item.id, kind };
+    }
+    if (kind === 'wall' && distToSegment(worldPt.x, worldPt.y, item.x1, item.y1, item.x2, item.y2) < 10) {
+      return { id: item.id, kind };
+    }
+    if (
+      kind === 'conduit' &&
+      (distToSegment(worldPt.x, worldPt.y, item.x1, item.y1, item.x2, item.y2) < 10 ||
+        distToSegment(worldPt.x, worldPt.y, item.x1, item.y1, item.cx, item.cy) < 10)
+    ) {
+      return { id: item.id, kind };
+    }
+    if (kind === 'text' && Math.abs(worldPt.x - item.x) < 55 && Math.abs(worldPt.y - item.y) < 18) {
+      return { id: item.id, kind };
+    }
+    if (
+      kind === 'image' &&
+      !item.locked &&
+      worldPt.x >= item.x &&
+      worldPt.x <= item.x + item.width &&
+      worldPt.y >= item.y &&
+      worldPt.y <= item.y + item.height
+    ) {
+      return { id: item.id, kind };
+    }
+  }
+  return null;
+}
+
+export function formatMeters(meters: number, decimals = 2): string {
+  return meters.toFixed(decimals);
+}

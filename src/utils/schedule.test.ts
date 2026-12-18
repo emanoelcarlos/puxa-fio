@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { EMPTY_PROJECT_STATE, PIXELS_PER_METER, UNASSIGNED_ROOM } from '../constants/editor';
+import {
+  computeScheduleAndBom,
+  getAutoSymbolRoomName,
+  getBomItemLabel,
+  getSymbolRoomName,
+} from './schedule';
+import { normalizeConduit, normalizeSymbol, normalizeText } from './normalize';
+
+describe('schedule and BOM utilities', () => {
+  it('assigns symbols to the nearest room label unless customRoom is set', () => {
+    const texts = [
+      normalizeText({ id: 't1', x: 0, y: 0, label: 'Living Room' }),
+      normalizeText({ id: 't2', x: 300, y: 0, label: 'Kitchen' }),
+    ];
+
+    const nearLiving = normalizeSymbol({ type: 'light_ceiling', x: 40, y: 10 });
+    expect(getAutoSymbolRoomName(nearLiving, texts)).toBe('LIVING ROOM');
+    expect(getSymbolRoomName(nearLiving, texts)).toBe('LIVING ROOM');
+
+    const overridden = normalizeSymbol({
+      type: 'light_ceiling',
+      x: 40,
+      y: 10,
+      customRoom: 'Hallway',
+    });
+    expect(getSymbolRoomName(overridden, texts)).toBe('HALLWAY');
+
+    expect(getAutoSymbolRoomName(nearLiving, [])).toBe(UNASSIGNED_ROOM);
+  });
+
+  it('builds detailed BOM labels for multi-gang switches and excludes architectural symbols', () => {
+    const door = normalizeSymbol({ type: 'door' });
+    expect(getBomItemLabel(door)).toBeNull();
+
+    const doubleSwitch = normalizeSymbol({
+      type: 'switch_double',
+      sections: ['simple', 'parallel'],
+    });
+    expect(getBomItemLabel(doubleSwitch)).toBe('2-Gang Switch (1 Single-Pole, 1 3-Way)');
+  });
+
+  it('calculates total VA, counts, conduit length, circuits, and room BOM', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      texts: [normalizeText({ id: 't1', x: 100, y: 100, label: 'Bedroom' })],
+      symbols: [
+        normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 100, y: 100, circuit: 'C1', power: 100 }),
+        normalizeSymbol({ id: 's2', type: 'outlet_low', x: 110, y: 100, circuit: 'C2', power: 200 }),
+        normalizeSymbol({ id: 's3', type: 'outlet_low', x: 120, y: 100, circuit: 'C2', power: 100 }),
+        normalizeSymbol({ id: 'd1', type: 'door', x: 0, y: 0 }),
+      ],
+      conduits: [
+        normalizeConduit({
+          id: 'c1',
+          x1: 0,
+          y1: 0,
+          x2: PIXELS_PER_METER * 3,
+          y2: PIXELS_PER_METER * 4, // 3-4-5 triangle => 5 meters
+          cx: 50,
+          cy: 50,
+        }),
+      ],
+    };
+
+    const schedule = computeScheduleAndBom(doc);
+
+    expect(schedule.totalVA).toBe(400);
+    expect(schedule.lights).toBe(1);
+    expect(schedule.outlets).toBe(2);
+    expect(schedule.conduitMeters).toBe(5);
+    expect(schedule.circuits).toEqual({
+      C1: { points: 1, va: 100 },
+      C2: { points: 2, va: 300 },
+    });
+    expect(schedule.bom).toEqual({
+      'Ceiling Light Point': 1,
+      'Low Outlet (0.30m)': 2,
+    });
+    expect(schedule.bomByRoomMap['BEDROOM']).toEqual({
+      'Ceiling Light Point': 1,
+      'Low Outlet (0.30m)': 2,
+    });
+  });
+});

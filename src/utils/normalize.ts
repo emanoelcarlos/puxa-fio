@@ -1,0 +1,213 @@
+import { EMPTY_PROJECT_STATE } from '../constants/editor';
+import type {
+  ConduitItem,
+  ConduitStyle,
+  ProjectDocument,
+  ReferenceImageItem,
+  RoomTextItem,
+  SwitchSectionType,
+  SymbolItem,
+  WallItem,
+} from '../types/project';
+import { uid } from './id';
+
+const OUTLET_TYPES = new Set([
+  'outlet_low',
+  'outlet_mid',
+  'outlet_high',
+  'outlet_double',
+  'outlet_triple',
+  'outlet_floor',
+  'outlet_tue',
+]);
+
+const MULTI_SWITCH_TYPES = new Set([
+  'switch_simple',
+  'switch_bipolar',
+  'switch_parallel',
+  'switch_inter',
+  'switch_double',
+  'switch_triple',
+  'switch_outlet',
+]);
+
+const VALID_SECTION_TYPES = new Set<SwitchSectionType>(['simple', 'parallel', 'inter', 'bipolar']);
+
+export function isOutletSymbol(type: string): boolean {
+  return OUTLET_TYPES.has(type);
+}
+
+export function isMultiSwitchSymbol(type: string): boolean {
+  return MULTI_SWITCH_TYPES.has(type);
+}
+
+export function getDefaultSectionsForSwitch(type: string): SwitchSectionType[] {
+  if (type === 'switch_bipolar') return ['bipolar'];
+  if (type === 'switch_parallel') return ['parallel'];
+  if (type === 'switch_inter') return ['inter'];
+  if (type === 'switch_double') return ['simple', 'simple'];
+  if (type === 'switch_triple') return ['simple', 'simple', 'simple'];
+  return ['simple'];
+}
+
+function normalizeSectionList(sections: unknown, fallbackType: string): SwitchSectionType[] {
+  if (!Array.isArray(sections) || sections.length === 0) {
+    return getDefaultSectionsForSwitch(fallbackType);
+  }
+  return sections.map((sec) => {
+    const raw =
+      typeof sec === 'object' && sec !== null
+        ? String((sec as { type?: unknown; kind?: unknown }).type ?? (sec as { kind?: unknown }).kind ?? 'simple')
+        : String(sec ?? 'simple');
+    return VALID_SECTION_TYPES.has(raw as SwitchSectionType) ? (raw as SwitchSectionType) : 'simple';
+  });
+}
+
+type RawSymbolInput = Partial<SymbolItem> & {
+  angle?: unknown;
+  rot?: unknown;
+  orientation?: unknown;
+};
+
+export function normalizeSymbol(raw: RawSymbolInput): SymbolItem {
+  const rawType = String(raw.type || '').toLowerCase();
+  const rawCircuit = String(raw.circuit || '').toUpperCase();
+  const rawCmd = String(raw.command || '').toUpperCase();
+
+  let type = String(raw.type || 'light_ceiling');
+  if (
+    ['internet_point', 'network_point', 'data_point', 'rj45', 'logic_point'].includes(rawType) ||
+    (isOutletSymbol(rawType) && (rawCircuit.startsWith('LOG') || rawCmd === 'LOG' || rawCmd === 'RJ45'))
+  ) {
+    type = 'internet_point';
+  }
+
+  const rawRot = raw.rotation ?? raw.angle ?? raw.rot ?? raw.orientation;
+  const rotation =
+    rawRot !== undefined && rawRot !== null && !Number.isNaN(Number(rawRot)) ? Number(rawRot) : 0;
+
+  const scale = typeof raw.scale === 'number' && !Number.isNaN(raw.scale) ? raw.scale : 1.0;
+
+  const normalized: SymbolItem = {
+    ...raw,
+    id: raw.id || uid('sym'),
+    type,
+    x: Number(raw.x) || 0,
+    y: Number(raw.y) || 0,
+    rotation,
+    flipX: Boolean(raw.flipX),
+    flipY: Boolean(raw.flipY),
+    scale,
+    labelOffsetX: typeof raw.labelOffsetX === 'number' && !Number.isNaN(raw.labelOffsetX) ? raw.labelOffsetX : 0,
+    labelOffsetY: typeof raw.labelOffsetY === 'number' && !Number.isNaN(raw.labelOffsetY) ? raw.labelOffsetY : 0,
+  };
+
+  if (isOutletSymbol(type)) {
+    normalized.outletCount = raw.outletCount || (type === 'outlet_triple' ? 3 : type === 'outlet_double' ? 2 : 1);
+    normalized.outletHeight =
+      raw.outletHeight || (type === 'outlet_high' ? 'high' : type === 'outlet_mid' ? 'mid' : 'low');
+  }
+
+  if (isMultiSwitchSymbol(type)) {
+    normalized.sections = normalizeSectionList(raw.sections, type);
+  }
+
+  if (type === 'window' && !normalized.widthMeters) {
+    normalized.widthMeters = 1.2;
+  }
+
+  if (type === 'internet_point' && typeof normalized.customTag !== 'string') {
+    normalized.customTag = 'LOG';
+  }
+
+  return normalized;
+}
+
+type RawWallInput = Partial<WallItem> & { fill?: string; stroke?: string };
+
+export function normalizeWall(raw: RawWallInput): WallItem {
+  return {
+    id: raw.id || uid('wall'),
+    x1: Number(raw.x1) || 0,
+    y1: Number(raw.y1) || 0,
+    x2: Number(raw.x2) || 0,
+    y2: Number(raw.y2) || 0,
+    thickness: Number(raw.thickness) || 8,
+    color: raw.color ?? raw.fill ?? raw.stroke ?? '',
+    zIndex: raw.zIndex,
+  };
+}
+
+type RawConduitInput = Partial<ConduitItem> & { stroke?: string };
+
+export function normalizeConduit(raw: RawConduitInput): ConduitItem {
+  const validStyles: ConduitStyle[] = ['ceiling', 'wall', 'apparent'];
+  const style: ConduitStyle = validStyles.includes(raw.style as ConduitStyle)
+    ? (raw.style as ConduitStyle)
+    : 'ceiling';
+
+  return {
+    id: raw.id || uid('cond'),
+    x1: Number(raw.x1) || 0,
+    y1: Number(raw.y1) || 0,
+    x2: Number(raw.x2) || 0,
+    y2: Number(raw.y2) || 0,
+    cx: Number(raw.cx) || 0,
+    cy: Number(raw.cy) || 0,
+    style,
+    circuit: raw.circuit ?? 'C1',
+    gauge: raw.gauge ?? '2.5mm²',
+    color: raw.color ?? raw.stroke ?? '',
+    wires: {
+      phase: Number(raw.wires?.phase) || 0,
+      neutral: Number(raw.wires?.neutral) || 0,
+      ground: Number(raw.wires?.ground) || 0,
+      returnW: Number(raw.wires?.returnW) || 0,
+    },
+    zIndex: raw.zIndex,
+  };
+}
+
+type RawTextInput = Partial<RoomTextItem> & { text?: string; name?: string };
+
+export function normalizeText(raw: RawTextInput): RoomTextItem {
+  return {
+    id: raw.id || uid('txt'),
+    x: Number(raw.x) || 0,
+    y: Number(raw.y) || 0,
+    label: String(raw.label ?? raw.text ?? raw.name ?? 'AMBIENTE').toUpperCase(),
+    area: raw.area ?? '',
+    color: raw.color ?? '',
+    fontSize: Number(raw.fontSize) || 11,
+    fontWeight: raw.fontWeight || '700',
+    zIndex: raw.zIndex,
+  };
+}
+
+export function normalizeImage(raw: Partial<ReferenceImageItem>): ReferenceImageItem {
+  return {
+    id: raw.id || uid('img'),
+    src: raw.src || '',
+    x: Number(raw.x) || 0,
+    y: Number(raw.y) || 0,
+    width: Number(raw.width) || 320,
+    height: Number(raw.height) || 240,
+    opacity: typeof raw.opacity === 'number' ? raw.opacity : 0.65,
+    locked: Boolean(raw.locked),
+    zIndex: raw.zIndex,
+  };
+}
+
+export function normalizeProjectDocument(raw: Partial<ProjectDocument>): ProjectDocument {
+  return {
+    ...EMPTY_PROJECT_STATE,
+    ...raw,
+    projectName: raw.projectName || EMPTY_PROJECT_STATE.projectName,
+    images: (raw.images || []).map(normalizeImage),
+    walls: (raw.walls || []).map(normalizeWall),
+    symbols: (raw.symbols || []).map(normalizeSymbol),
+    conduits: (raw.conduits || []).map(normalizeConduit),
+    texts: (raw.texts || []).map(normalizeText),
+    groups: raw.groups || [],
+  };
+}

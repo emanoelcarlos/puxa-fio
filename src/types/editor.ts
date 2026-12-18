@@ -1,0 +1,89 @@
+import type { ElementKind, ProjectDocument, SelectionRef } from './project';
+
+export type EditorTool = 'select' | 'pan' | 'wall' | 'conduit' | 'text' | 'ruler' | 'area';
+
+export type LayerDirection = 'bottom' | 'down' | 'up' | 'top';
+
+export type FlipAxis = 'horizontal' | 'vertical';
+
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
+export interface ViewportState {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+export type DragHandle =
+  | { type: 'move' }
+  | { type: 'label'; symbolId: string }
+  | { type: 'rotate'; symbolId: string }
+  | { type: 'conduit-control'; conduitId: string }
+  | { type: 'conduit-p1'; conduitId: string }
+  | { type: 'conduit-p2'; conduitId: string }
+  | { type: 'wall-p1'; wallId: string }
+  | { type: 'wall-p2'; wallId: string };
+
+export interface CanvasInteractionState {
+  tool: EditorTool;
+  selectedItems: SelectionRef[];
+  isPanning: boolean;
+  isDragging: boolean;
+  dragHandle: DragHandle;
+  isDrawing: boolean;
+  isMarquee: boolean;
+  spacePressed: boolean;
+  dragStartScreen: Point2D;
+  dragStartWorld: Point2D;
+  dragSnapshot: ProjectDocument | null;
+  drawStart: Point2D | null;
+  mouseWorld: Point2D;
+  rulerStart: Point2D | null;
+  rulerEnd: Point2D | null;
+  rulerMeasuring: boolean;
+  areaStart: Point2D | null;
+  areaEnd: Point2D | null;
+  areaMeasuring: boolean;
+  marqueeStart: Point2D;
+  marqueeEnd: Point2D;
+}
+
+export type LayeredItem =
+  | { kind: 'image'; item: ProjectDocument['images'][number]; order: number }
+  | { kind: 'wall'; item: ProjectDocument['walls'][number]; order: number }
+  | { kind: 'conduit'; item: ProjectDocument['conduits'][number]; order: number }
+  | { kind: 'symbol'; item: ProjectDocument['symbols'][number]; order: number }
+  | { kind: 'text'; item: ProjectDocument['texts'][number]; order: number };
+
+export interface CircuitSummary {
+  points: number;
+  va: number;
+}
+
+export interface ProjectSchedule {
+  totalVA: number;
+  lights: number;
+  outlets: number;
+  conduitMeters: number;
+  circuits: Record<string, CircuitSummary>;
+  bom: Record<string, number>;
+  bomByRoomMap: Record<string, Record<string, number>>;
+}
+
+export interface ContextMenuPosition {
+  x: number;
+  y: number;
+}
+
+export type DocumentElementByKind<K extends ElementKind> = K extends 'image'
+  ? ProjectDocument['images'][number]
+  : K extends 'wall'
+  ? ProjectDocument['walls'][number]
+  : K extends 'conduit'
+  ? ProjectDocument['conduits'][number]
+  : K extends 'symbol'
+  ? ProjectDocument['symbols'][number]
+  : ProjectDocument['texts'][number];

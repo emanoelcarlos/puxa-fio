@@ -1,0 +1,132 @@
+export type SymbolCategory =
+  | 'architecture'
+  | 'lighting'
+  | 'switches'
+  | 'outlets'
+  | 'panels'
+  | 'motors_telecom'
+  | 'protection';
+
+export type SwitchSectionType = 'simple' | 'parallel' | 'inter' | 'bipolar';
+
+export type ConduitStyle = 'ceiling' | 'wall' | 'apparent';
+
+export type OutletHeight = 'low' | 'mid' | 'high';
+
+export type ElementKind = 'image' | 'wall' | 'conduit' | 'symbol' | 'text';
+
+export interface SymbolMeta {
+  category: SymbolCategory;
+  name: string;
+  defaultPower: number;
+  defaultCircuit: string;
+  defaultCmd?: string;
+  isArch?: boolean;
+}
+
+export interface SymbolItem {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  rotation: number;
+  flipX: boolean;
+  flipY: boolean;
+  scale: number;
+  circuit?: string;
+  power?: number;
+  command?: string;
+  customRoom?: string;
+  customTag?: string;
+  btu?: string;
+  widthMeters?: number;
+  outletCount?: number;
+  outletHeight?: OutletHeight;
+  sections?: SwitchSectionType[];
+  labelOffsetX: number;
+  labelOffsetY: number;
+  zIndex?: number;
+}
+
+export interface WallItem {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  thickness: number;
+  color: string;
+  zIndex?: number;
+}
+
+export interface ConduitWires {
+  phase: number;
+  neutral: number;
+  ground: number;
+  returnW: number;
+}
+
+export interface ConduitItem {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  cx: number;
+  cy: number;
+  style: ConduitStyle;
+  circuit: string;
+  gauge: string;
+  wires: ConduitWires;
+  color: string;
+  zIndex?: number;
+}
+
+export interface RoomTextItem {
+  id: string;
+  x: number;
+  y: number;
+  label: string;
+  area: string;
+  color: string;
+  fontSize: number;
+  fontWeight: string;
+  zIndex?: number;
+}
+
+export interface ReferenceImageItem {
+  id: string;
+  src: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  opacity: number;
+  locked: boolean;
+  zIndex?: number;
+}
+
+export interface SelectionRef {
+  id: string;
+  kind: ElementKind;
+}
+
+export interface ElementGroup {
+  id: string;
+  members: SelectionRef[];
+}
+
+export interface ProjectDocument {
+  projectName: string;
+  gridStepMeters: number;
+  snapEnabled: boolean;
+  globalSymbolScale: number;
+  scrollSensitivity: number;
+  bomByRoom: boolean;
+  images: ReferenceImageItem[];
+  walls: WallItem[];
+  symbols: SymbolItem[];
+  conduits: ConduitItem[];
+  texts: RoomTextItem[];
+  groups: ElementGroup[];
+}

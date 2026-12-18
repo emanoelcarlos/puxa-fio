@@ -1,0 +1,93 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
+import { ProjectProvider } from '../../context/ProjectContext';
+import { normalizeSymbol } from '../../utils/normalize';
+import { PropertiesPanel } from './PropertiesPanel';
+
+describe('PropertiesPanel', () => {
+  it('shows empty state with keyboard shortcuts when nothing is selected', () => {
+    render(
+      <ProjectProvider>
+        <PropertiesPanel
+          selectedItems={[]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('No element selected')).toBeInTheDocument();
+    expect(screen.getByText('Useful shortcuts:')).toBeInTheDocument();
+  });
+
+  it('edits single symbol properties and multi-gang switch sections', async () => {
+    const user = userEvent.setup();
+    const sym = normalizeSymbol({
+      id: 'sw1',
+      type: 'switch_simple',
+      x: 100,
+      y: 100,
+      circuit: 'C1',
+      power: 0,
+      command: 'a',
+    });
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...EMPTY_PROJECT_STATE, symbols: [sym] })
+    );
+
+    render(
+      <ProjectProvider>
+        <PropertiesPanel
+          selectedItems={[{ id: 'sw1', kind: 'symbol' }]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('Single-Pole Switch (1S)')).toBeInTheDocument();
+    expect(screen.getByText('Switches / Gangs (1)')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '+ Gang' }));
+    expect(screen.getByText('Switches / Gangs (2)')).toBeInTheDocument();
+  });
+
+  it('renders multi-selection actions and invokes callbacks', async () => {
+    const user = userEvent.setup();
+    const onGroup = vi.fn();
+    const onDeleteSelected = vi.fn();
+
+    render(
+      <ProjectProvider>
+        <PropertiesPanel
+          selectedItems={[
+            { id: 's1', kind: 'symbol' },
+            { id: 's2', kind: 'symbol' },
+          ]}
+          onDeleteSelected={onDeleteSelected}
+          onFlipSelected={vi.fn()}
+          onGroup={onGroup}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('2 elements selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Group (Ctrl+G)' }));
+    expect(onGroup).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByTitle('Delete (Del)'));
+    expect(onDeleteSelected).toHaveBeenCalledTimes(1);
+  });
+});

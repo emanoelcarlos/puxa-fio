@@ -1,0 +1,581 @@
+import { PIXELS_PER_METER } from '../../constants/editor';
+import { SYMBOL_CATALOG } from '../../constants/symbolCatalog';
+import { useProject } from '../../context/ProjectContext';
+import type { DocumentElementByKind, FlipAxis, LayerDirection } from '../../types/editor';
+import type {
+  ConduitItem,
+  ConduitStyle,
+  ConduitWires,
+  ElementKind,
+  SelectionRef,
+  SwitchSectionType,
+  SymbolItem,
+} from '../../types/project';
+import { getDefaultSectionsForSwitch, isMultiSwitchSymbol } from '../../utils/normalize';
+import { getAutoSymbolRoomName } from '../../utils/schedule';
+import { TrashIcon } from '../common/Icons';
+import { LayerOrderControls } from './LayerOrderControls';
+
+interface PropertiesPanelProps {
+  selectedItems: SelectionRef[];
+  onDeleteSelected: () => void;
+  onFlipSelected: (axis: FlipAxis) => void;
+  onGroup: () => void;
+  onUngroup: () => void;
+  onChangeLayer: (direction: LayerDirection) => void;
+}
+
+export function PropertiesPanel({
+  selectedItems,
+  onDeleteSelected,
+  onFlipSelected,
+  onGroup,
+  onUngroup,
+  onChangeLayer,
+}: PropertiesPanelProps) {
+  const { doc, commit } = useProject();
+
+  const findObj = <K extends ElementKind>(ref: { kind: K; id: string }): DocumentElementByKind<K> | undefined => {
+    switch (ref.kind) {
+      case 'symbol':
+        return doc.symbols.find((x) => x.id === ref.id) as DocumentElementByKind<K> | undefined;
+      case 'wall':
+        return doc.walls.find((x) => x.id === ref.id) as DocumentElementByKind<K> | undefined;
+      case 'conduit':
+        return doc.conduits.find((x) => x.id === ref.id) as DocumentElementByKind<K> | undefined;
+      case 'text':
+        return doc.texts.find((x) => x.id === ref.id) as DocumentElementByKind<K> | undefined;
+      case 'image':
+        return doc.images.find((x) => x.id === ref.id) as DocumentElementByKind<K> | undefined;
+    }
+  };
+
+  const updateItem = <K extends ElementKind>(
+    kind: K,
+    id: string,
+    patch:
+      | Partial<DocumentElementByKind<K>>
+      | ((el: DocumentElementByKind<K>) => Partial<DocumentElementByKind<K>>)
+  ) => {
+    commit((d) => {
+      const apply = <T extends { id: string }>(list: T[]) =>
+        list.map((el) => {
+          if (el.id !== id) return el;
+          const resolved =
+            typeof patch === 'function' ? patch(el as unknown as DocumentElementByKind<K>) : patch;
+          return { ...el, ...resolved };
+        });
+
+      switch (kind) {
+        case 'symbol':
+          return { ...d, symbols: apply(d.symbols) };
+        case 'wall':
+          return { ...d, walls: apply(d.walls) };
+        case 'conduit':
+          return { ...d, conduits: apply(d.conduits) };
+        case 'text':
+          return { ...d, texts: apply(d.texts) };
+        case 'image':
+          return { ...d, images: apply(d.images) };
+        default:
+          return d;
+      }
+    });
+  };
+
+  if (selectedItems.length === 0) {
+    return (
+      <div className="text-center py-8 px-3 space-y-3">
+        <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No element selected</p>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+          Click a symbol, conduit, wall, room label, or reference image on the plan to edit its
+          properties, circuit, power, and layers.
+        </p>
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-left space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="font-semibold text-slate-600 dark:text-slate-300">Useful shortcuts:</p>
+          <p>
+            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
+              V / W / E / M / A
+            </kbd>{' '}
+            Tools
+          </p>
+          <p>
+            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
+              Ctrl+Z / Ctrl+Y
+            </kbd>{' '}
+            Undo / Redo
+          </p>
+          <p>
+            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
+              Ctrl+G
+            </kbd>{' '}
+            Group / Ungroup
+          </p>
+          <p>
+            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
+              R / H / Y
+            </kbd>{' '}
+            Rotate 45° / Flip H / V
+          </p>
+          <p>
+            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
+              Del
+            </kbd>{' '}
+            Delete selection
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (selectedItems.length > 1) {
+    return (
+      <div className="space-y-3.5">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] font-semibold">
+              MULTI-SELECT
+            </span>
+            <h2 className="font-bold text-sm mt-1">{selectedItems.length} elements selected</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onDeleteSelected}
+            title="Delete (Del)"
+            className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
+          >
+            <TrashIcon />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={onGroup}
+            className="py-2 rounded-lg bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] text-xs font-semibold"
+          >
+            Group (Ctrl+G)
+          </button>
+          <button
+            type="button"
+            onClick={onUngroup}
+            className="py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold"
+          >
+            Ungroup
+          </button>
+          <button
+            type="button"
+            onClick={() => onFlipSelected('horizontal')}
+            className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium"
+          >
+            Flip Horiz. ⇄
+          </button>
+          <button
+            type="button"
+            onClick={() => onFlipSelected('vertical')}
+            className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium"
+          >
+            Flip Vert. ⇅
+          </button>
+        </div>
+
+        <LayerOrderControls onChangeLayer={onChangeLayer} />
+      </div>
+    );
+  }
+
+  const singleRef = selectedItems[0];
+  const singleObj = findObj(singleRef);
+  if (!singleObj) return null;
+
+  const renderTitle = () => {
+    switch (singleRef.kind) {
+      case 'symbol': {
+        const sym = singleObj as SymbolItem;
+        return SYMBOL_CATALOG[sym.type]?.name || sym.type;
+      }
+      case 'text':
+        return (findObj({ kind: 'text', id: singleRef.id })?.label) || 'Room';
+      case 'conduit': {
+        const cond = singleObj as ConduitItem;
+        return `Segment ${cond.circuit || 'C1'}`;
+      }
+      case 'wall': {
+        const wall = findObj({ kind: 'wall', id: singleRef.id })!;
+        const lenM = (Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1) / PIXELS_PER_METER).toFixed(2);
+        return `Wall (${lenM} m)`;
+      }
+      case 'image':
+        return 'Reference Image';
+    }
+  };
+
+  const renderBadge = () => {
+    if (singleRef.kind === 'symbol') {
+      const sym = singleObj as SymbolItem;
+      return SYMBOL_CATALOG[sym.type]?.isArch ? 'ARCHITECTURE' : 'NBR SYMBOL';
+    }
+    return singleRef.kind.toUpperCase();
+  };
+
+  const roomOptions = Array.from(
+    new Set(doc.texts.map((t) => String(t.label || '').trim().toUpperCase()).filter(Boolean))
+  );
+
+  return (
+    <div className="space-y-3.5">
+      <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div>
+          <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] font-semibold">
+            {renderBadge()}
+          </span>
+          <h2 className="font-bold text-sm mt-1">{renderTitle()}</h2>
+        </div>
+        <button
+          type="button"
+          onClick={onDeleteSelected}
+          title="Delete (Del)"
+          className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
+        >
+          <TrashIcon />
+        </button>
+      </div>
+
+      {singleRef.kind === 'symbol' &&
+        (() => {
+          const sym = findObj({ kind: 'symbol', id: singleRef.id })!;
+          const secs =
+            Array.isArray(sym.sections) && sym.sections.length > 0
+              ? sym.sections
+              : getDefaultSectionsForSwitch(sym.type);
+          const maxButtons = sym.type === 'switch_outlet' ? 3 : 4;
+
+          return (
+            <div className="space-y-2.5">
+              {sym.type === 'window' && (
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Window Width (m)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.4"
+                    max="4"
+                    value={(sym.widthMeters || 1.2).toFixed(2)}
+                    onChange={(e) => updateItem('symbol', sym.id, { widthMeters: Number(e.target.value) })}
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+              )}
+
+              {sym.type === 'internet_point' && (
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Point Tag</label>
+                  <input
+                    type="text"
+                    value={sym.customTag ?? 'LOG'}
+                    onChange={(e) => updateItem('symbol', sym.id, { customTag: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+              )}
+
+              {isMultiSwitchSymbol(sym.type) && (
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold">Switches / Gangs ({secs.length})</span>
+                    {secs.length < maxButtons && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateItem('symbol', sym.id, (el) => ({
+                            sections: [...(el.sections || secs), 'simple' as const],
+                          }))
+                        }
+                        className="px-2 py-0.5 rounded bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] text-[11px] font-semibold"
+                      >
+                        + Gang
+                      </button>
+                    )}
+                  </div>
+                  {secs.map((sec, idx) => (
+                    <div key={idx} className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-mono text-slate-500 w-5">#{idx + 1}</span>
+                      <select
+                        value={sec}
+                        onChange={(e) =>
+                          updateItem('symbol', sym.id, (el) => {
+                            const next = [...(el.sections || secs)];
+                            next[idx] = e.target.value as SwitchSectionType;
+                            return { sections: next };
+                          })
+                        }
+                        className="flex-1 px-2 py-1 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                      >
+                        <option value="simple">Single-Pole (1S)</option>
+                        <option value="parallel">3-Way (Parallel)</option>
+                        <option value="inter">4-Way (Intermediate)</option>
+                        <option value="bipolar">Double-Pole</option>
+                      </select>
+                      {secs.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateItem('symbol', sym.id, (el) => {
+                              const next = [...(el.sections || secs)];
+                              next.splice(idx, 1);
+                              return { sections: next };
+                            })
+                          }
+                          className="p-1 text-rose-500 text-xs"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {!SYMBOL_CATALOG[sym.type]?.isArch && (
+                <>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">Room / Area</label>
+                    <select
+                      value={(sym.customRoom || '').trim().toUpperCase()}
+                      onChange={(e) => updateItem('symbol', sym.id, { customRoom: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                    >
+                      <option value="">Auto ({getAutoSymbolRoomName(sym, doc.texts)})</option>
+                      {roomOptions.map((room) => (
+                        <option key={room} value={room}>
+                          {room}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-slate-500 mb-1">Circuit</label>
+                      <input
+                        type="text"
+                        value={sym.circuit || ''}
+                        onChange={(e) => updateItem('symbol', sym.id, { circuit: e.target.value })}
+                        className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-500 mb-1">Power (VA)</label>
+                      <input
+                        type="number"
+                        step="10"
+                        min="0"
+                        value={sym.power || 0}
+                        onChange={(e) => updateItem('symbol', sym.id, { power: Number(e.target.value) })}
+                        className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">Switch Command Letter</label>
+                    <input
+                      type="text"
+                      value={sym.command || ''}
+                      onChange={(e) => updateItem('symbol', sym.id, { command: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Rotation (°)</label>
+                  <input
+                    type="number"
+                    step="15"
+                    value={sym.rotation || 0}
+                    onChange={(e) => updateItem('symbol', sym.id, { rotation: Number(e.target.value) })}
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Scale</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.4"
+                    max="2.5"
+                    value={(sym.scale || 1).toFixed(1)}
+                    onChange={(e) => updateItem('symbol', sym.id, { scale: Number(e.target.value) })}
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onFlipSelected('horizontal')}
+                  className="py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800"
+                >
+                  Flip Horiz. ⇄
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFlipSelected('vertical')}
+                  className="py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800"
+                >
+                  Flip Vert. ⇅
+                </button>
+              </div>
+              <LayerOrderControls onChangeLayer={onChangeLayer} />
+            </div>
+          );
+        })()}
+
+      {singleRef.kind === 'text' &&
+        (() => {
+          const textItem = findObj({ kind: 'text', id: singleRef.id })!;
+          return (
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-[11px] text-slate-500 mb-1">Room Name</label>
+                <input
+                  type="text"
+                  value={textItem.label || ''}
+                  onChange={(e) => updateItem('text', textItem.id, { label: e.target.value.toUpperCase() })}
+                  className="w-full px-2.5 py-1.5 text-xs font-semibold uppercase rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-500 mb-1">Area / Note</label>
+                <input
+                  type="text"
+                  value={textItem.area || ''}
+                  onChange={(e) => updateItem('text', textItem.id, { area: e.target.value })}
+                  className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+              <LayerOrderControls onChangeLayer={onChangeLayer} />
+            </div>
+          );
+        })()}
+
+      {singleRef.kind === 'conduit' &&
+        (() => {
+          const cond = findObj({ kind: 'conduit', id: singleRef.id })!;
+          const wireFields: Array<[keyof ConduitWires, string]> = [
+            ['phase', 'Phase'],
+            ['neutral', 'Neutral'],
+            ['ground', 'Ground'],
+            ['returnW', 'Return'],
+          ];
+
+          return (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Routing</label>
+                  <select
+                    value={cond.style || 'ceiling'}
+                    onChange={(e) => updateItem('conduit', cond.id, { style: e.target.value as ConduitStyle })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  >
+                    <option value="ceiling">Ceiling Recessed</option>
+                    <option value="wall">Wall Recessed</option>
+                    <option value="apparent">Surface Mounted</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Wire Gauge</label>
+                  <input
+                    type="text"
+                    value={cond.gauge || '2.5mm²'}
+                    onChange={(e) => updateItem('conduit', cond.id, { gauge: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-500 mb-1">Conductors (NBR 5444)</label>
+                <div className="grid grid-cols-4 gap-1.5 text-center">
+                  {wireFields.map(([key, label]) => (
+                    <label key={key} className="block">
+                      <span className="text-[11px] text-slate-500">{label}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="6"
+                        value={cond.wires?.[key] || 0}
+                        onChange={(e) =>
+                          updateItem('conduit', cond.id, (el) => ({
+                            wires: { ...el.wires, [key]: Math.max(0, Number(e.target.value)) },
+                          }))
+                        }
+                        className="w-full p-1 text-xs font-mono text-center rounded bg-slate-100 dark:bg-slate-800"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <LayerOrderControls onChangeLayer={onChangeLayer} />
+            </div>
+          );
+        })()}
+
+      {singleRef.kind === 'wall' &&
+        (() => {
+          const wall = findObj({ kind: 'wall', id: singleRef.id })!;
+          return (
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-[11px] text-slate-500 mb-1">Thickness (px)</label>
+                <input
+                  type="number"
+                  min="2"
+                  max="24"
+                  value={wall.thickness || 8}
+                  onChange={(e) => updateItem('wall', wall.id, { thickness: Number(e.target.value) })}
+                  className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+              <LayerOrderControls onChangeLayer={onChangeLayer} />
+            </div>
+          );
+        })()}
+
+      {singleRef.kind === 'image' &&
+        (() => {
+          const img = findObj({ kind: 'image', id: singleRef.id })!;
+          return (
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-[11px] text-slate-500 mb-1">
+                  Opacity ({Math.round((img.opacity ?? 0.65) * 100)}%)
+                </label>
+                <input
+                  type="range"
+                  min="0.1"
+                  max="1"
+                  step="0.05"
+                  value={img.opacity ?? 0.65}
+                  onChange={(e) => updateItem('image', img.id, { opacity: Number(e.target.value) })}
+                  className="w-full accent-[#EA580C]"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(img.locked)}
+                  onChange={(e) => updateItem('image', img.id, { locked: e.target.checked })}
+                  className="rounded accent-[#EA580C]"
+                />
+                <span>Lock image position</span>
+              </label>
+              <LayerOrderControls onChangeLayer={onChangeLayer} />
+            </div>
+          );
+        })()}
+    </div>
+  );
+}

@@ -1,0 +1,574 @@
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { renderScene } from './canvas/renderScene';
+import { CanvasContextMenu } from './components/canvas/CanvasContextMenu';
+import { EditorCanvas } from './components/canvas/EditorCanvas';
+import { Toast } from './components/common/Toast';
+import { Header } from './components/layout/Header';
+import { LeftSidebar } from './components/layout/LeftSidebar';
+import { RightSidebar } from './components/layout/RightSidebar';
+import { AboutModal } from './components/modals/AboutModal';
+import { ExportModal } from './components/modals/ExportModal';
+import { SettingsModal } from './components/modals/SettingsModal';
+import { EMPTY_PROJECT_STATE } from './constants/editor';
+import { createDefaultExampleProject } from './constants/exampleProject';
+import { SYMBOL_CATALOG } from './constants/symbolCatalog';
+import { ProjectProvider, useProject } from './context/ProjectContext';
+import { useEditorShortcuts } from './hooks/useEditorShortcuts';
+import { useTheme } from './hooks/useTheme';
+import { useToast } from './hooks/useToast';
+import type {
+  CanvasInteractionState,
+  ContextMenuPosition,
+  EditorTool,
+  FlipAxis,
+  LayerDirection,
+  Point2D,
+  ViewportState,
+} from './types/editor';
+import type { ProjectDocument, ReferenceImageItem, SelectionRef } from './types/project';
+import { exportCanvasPng, exportProjectJson, exportProjectSvg } from './utils/export';
+import {
+  CEILING_OR_FLOOR_SYMBOLS,
+  getAllLayeredItems,
+  getWallOffsetForSymbol,
+  snapPointToGrid,
+  snapToNearestWall,
+} from './utils/geometry';
+import { uid } from './utils/id';
+import { normalizeProjectDocument, normalizeSymbol } from './utils/normalize';
+
+function createInitialInteractionState(): CanvasInteractionState {
+  return {
+    tool: 'select',
+    selectedItems: [],
+    isPanning: false,
+    isDragging: false,
+    isDrawing: false,
+    isMarquee: false,
+    spacePressed: false,
+    dragStartScreen: { x: 0, y: 0 },
+    dragStartWorld: { x: 0, y: 0 },
+    dragSnapshot: null,
+    drawStart: null,
+    mouseWorld: { x: 0, y: 0 },
+    rulerStart: null,
+    rulerEnd: null,
+    rulerMeasuring: false,
+    areaStart: null,
+    areaEnd: null,
+    areaMeasuring: false,
+    marqueeStart: { x: 0, y: 0 },
+    marqueeEnd: { x: 0, y: 0 },
+  };
+}
+
+function EditorWorkspace() {
+  const { doc, commit, undo, redo } = useProject();
+  const { isDark, setIsDark } = useTheme();
+  const { toastMessage, showToast } = useToast();
+
+  const [tool, setTool] = useState<EditorTool>('select');
+  const [selectedItems, setSelectedItems] = useState<SelectionRef[]>([]);
+  const [leftOpenMobile, setLeftOpenMobile] = useState(false);
+  const [rightOpenMobile, setRightOpenMobile] = useState(false);
+  const [leftHiddenDesktop, setLeftHiddenDesktop] = useState(false);
+  const [rightHiddenDesktop, setRightHiddenDesktop] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [includeBomPng, setIncludeBomPng] = useState(true);
+  const [zoomInput, setZoomInput] = useState('100%');
+  const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
+  const viewRef = useRef<ViewportState>({ scale: 1.0, offsetX: 60, offsetY: 50 });
+  const interactRef = useRef<CanvasInteractionState>(createInitialInteractionState());
+
+  useEffect(() => {
+    interactRef.current.tool = tool;
+  }, [tool]);
+
+  useEffect(() => {
+    interactRef.current.selectedItems = selectedItems;
+  }, [selectedItems]);
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    renderScene(
+      ctx,
+      canvas.width / dpr,
+      canvas.height / dpr,
+      doc,
+      viewRef.current,
+      interactRef.current,
+      isDark,
+      imageCacheRef,
+      draw
+    );
+  }, [doc, isDark]);
+
+  const screenToWorld = useCallback(
+    (sx: number, sy: number): Point2D => ({
+      x: (sx - viewRef.current.offsetX) / viewRef.current.scale,
+      y: (sy - viewRef.current.offsetY) / viewRef.current.scale,
+    }),
+    []
+  );
+
+  const setZoomLevel = useCallback(
+    (nextScale: number, center: Point2D | null = null) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const clamped = Math.max(0.15, Math.min(4.0, nextScale));
+      const rect = canvas.getBoundingClientRect();
+      const cx = center ? center.x : rect.width / 2;
+      const cy = center ? center.y : rect.height / 2;
+      const before = screenToWorld(cx, cy);
+      viewRef.current = {
+        scale: clamped,
+        offsetX: cx - before.x * clamped,
+        offsetY: cy - before.y * clamped,
+      };
+      setZoomInput(`${Math.round(clamped * 100)}%`);
+      draw();
+    },
+    [draw, screenToWorld]
+  );
+
+  const fitToScreen = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    const expand = (x: number, y: number, pad = 0) => {
+      minX = Math.min(minX, x - pad);
+      minY = Math.min(minY, y - pad);
+      maxX = Math.max(maxX, x + pad);
+      maxY = Math.max(maxY, y + pad);
+    };
+
+    doc.walls.forEach((w) => {
+      expand(w.x1, w.y1, 6);
+      expand(w.x2, w.y2, 6);
+    });
+    doc.symbols.forEach((s) => expand(s.x, s.y, 30));
+    doc.texts.forEach((t) => expand(t.x, t.y, 50));
+
+    if (!Number.isFinite(minX)) {
+      viewRef.current = { scale: 1, offsetX: 60, offsetY: 50 };
+      setZoomInput('100%');
+      draw();
+      return;
+    }
+
+    const cw = Math.max(40, maxX - minX);
+    const ch = Math.max(40, maxY - minY);
+    const scale = Math.max(0.15, Math.min(3.0, Math.min((rect.width - 110) / cw, (rect.height - 110) / ch)));
+    viewRef.current = {
+      scale,
+      offsetX: rect.width / 2 - ((minX + maxX) / 2) * scale,
+      offsetY: rect.height / 2 - ((minY + maxY) / 2) * scale,
+    };
+    setZoomInput(`${Math.round(scale * 100)}%`);
+    draw();
+  }, [doc, draw]);
+
+  const addSymbolAt = useCallback(
+    (type: string, wx: number, wy: number) => {
+      const meta = SYMBOL_CATALOG[type];
+      if (!meta) return;
+
+      let pos = snapPointToGrid({ x: wx, y: wy }, doc.gridStepMeters, doc.snapEnabled);
+      let rotation = 0;
+
+      if (type === 'door' || type === 'window') {
+        const ws = snapToNearestWall(doc.walls, wx, wy, 26);
+        if (ws) {
+          pos = { x: ws.x, y: ws.y };
+          rotation = ws.rotation;
+        }
+      } else if (!meta.isArch && !CEILING_OR_FLOOR_SYMBOLS.has(type)) {
+        const ws = snapToNearestWall(doc.walls, wx, wy, 24);
+        if (ws) {
+          const adjusted = getWallOffsetForSymbol(type, ws, wx, wy);
+          pos = { x: adjusted.x, y: adjusted.y };
+          rotation = adjusted.rotation;
+        }
+      }
+
+      const nextSymbol = normalizeSymbol({
+        id: uid('sym'),
+        type,
+        x: pos.x,
+        y: pos.y,
+        rotation,
+        scale: 1.0,
+        circuit: meta.defaultCircuit,
+        power: meta.defaultPower,
+        command: meta.defaultCmd,
+        btu: type === 'ac_point' ? '12.000 BTU' : '',
+      });
+
+      commit((d) => ({ ...d, symbols: [...d.symbols, nextSymbol] }));
+      setSelectedItems([{ id: nextSymbol.id, kind: 'symbol' }]);
+    },
+    [doc.gridStepMeters, doc.snapEnabled, doc.walls, commit]
+  );
+
+  const deleteSelected = useCallback(() => {
+    if (selectedItems.length === 0) return;
+    const toDelete = new Set(selectedItems.map((i) => `${i.kind}:${i.id}`));
+    commit((d) => ({
+      ...d,
+      symbols: d.symbols.filter((s) => !toDelete.has(`symbol:${s.id}`)),
+      walls: d.walls.filter((w) => !toDelete.has(`wall:${w.id}`)),
+      conduits: d.conduits.filter((c) => !toDelete.has(`conduit:${c.id}`)),
+      texts: d.texts.filter((t) => !toDelete.has(`text:${t.id}`)),
+      images: d.images.filter((img) => !toDelete.has(`image:${img.id}`)),
+      groups: d.groups
+        .map((g) => ({
+          ...g,
+          members: g.members.filter((m) => !toDelete.has(`${m.kind}:${m.id}`)),
+        }))
+        .filter((g) => g.members.length > 1),
+    }));
+    setSelectedItems([]);
+    showToast('Element(s) deleted');
+  }, [selectedItems, commit, showToast]);
+
+  const rotateSelected = useCallback(
+    (deg: number) => {
+      if (selectedItems.length === 0) return;
+      const ids = new Set(selectedItems.filter((i) => i.kind === 'symbol').map((i) => i.id));
+      commit((d) => ({
+        ...d,
+        symbols: d.symbols.map((s) =>
+          ids.has(s.id) ? { ...s, rotation: ((s.rotation || 0) + deg + 360) % 360 } : s
+        ),
+      }));
+    },
+    [selectedItems, commit]
+  );
+
+  const flipSelected = useCallback(
+    (axis: FlipAxis) => {
+      if (selectedItems.length === 0) return;
+      const ids = new Set(selectedItems.filter((i) => i.kind === 'symbol').map((i) => i.id));
+      const prop = axis === 'horizontal' ? 'flipX' : 'flipY';
+      commit((d) => ({
+        ...d,
+        symbols: d.symbols.map((s) => (ids.has(s.id) ? { ...s, [prop]: !s[prop] } : s)),
+      }));
+    },
+    [selectedItems, commit]
+  );
+
+  const groupSelected = useCallback(() => {
+    if (selectedItems.length < 2) {
+      showToast('Select 2 or more items to group');
+      return;
+    }
+    commit((d) => ({
+      ...d,
+      groups: [...d.groups, { id: uid('grp'), members: selectedItems.map((i) => ({ ...i })) }],
+    }));
+    showToast('Items grouped');
+  }, [selectedItems, commit, showToast]);
+
+  const ungroupSelected = useCallback(() => {
+    const keys = new Set(selectedItems.map((i) => `${i.kind}:${i.id}`));
+    commit((d) => ({
+      ...d,
+      groups: d.groups.filter((g) => !g.members.some((m) => keys.has(`${m.kind}:${m.id}`))),
+    }));
+    showToast('Group dissolved');
+  }, [selectedItems, commit, showToast]);
+
+  const changeSelectedLayer = useCallback(
+    (direction: LayerDirection) => {
+      if (selectedItems.length === 0) return;
+      commit((d) => {
+        const keys = new Set(selectedItems.map((i) => `${i.kind}:${i.id}`));
+        const ordered = getAllLayeredItems(d).map((entry, idx) => ({
+          key: `${entry.kind}:${entry.item.id}`,
+          z: idx * 10,
+        }));
+
+        ordered.forEach((entry) => {
+          if (!keys.has(entry.key)) return;
+          if (direction === 'top') entry.z = 99999;
+          else if (direction === 'bottom') entry.z = -99999;
+          else if (direction === 'up') entry.z += 15;
+          else entry.z -= 15;
+        });
+
+        ordered.sort((a, b) => a.z - b.z);
+        const zMap = new Map<string, number>();
+        ordered.forEach((entry, idx) => zMap.set(entry.key, idx * 10));
+
+        const withZ = <T extends { id: string; zIndex?: number }>(kind: string, items: T[]): T[] =>
+          items
+            .map((item) => ({ ...item, zIndex: zMap.get(`${kind}:${item.id}`) ?? item.zIndex }))
+            .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
+
+        return {
+          ...d,
+          images: withZ('image', d.images),
+          walls: withZ('wall', d.walls),
+          conduits: withZ('conduit', d.conduits),
+          symbols: withZ('symbol', d.symbols),
+          texts: withZ('text', d.texts),
+        };
+      });
+    },
+    [selectedItems, commit]
+  );
+
+  const handleEscape = useCallback(() => {
+    setExportOpen(false);
+    setSettingsOpen(false);
+    setAboutOpen(false);
+    setContextMenu(null);
+    setSelectedItems([]);
+  }, []);
+
+  useEditorShortcuts({
+    interactRef,
+    undo,
+    redo,
+    groupSelected,
+    ungroupSelected,
+    deleteSelected,
+    rotateSelected,
+    flipSelected,
+    setTool,
+    onEscape: handleEscape,
+  });
+
+  const handleImportJson = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(String(ev.target?.result || '')) as {
+          state?: Partial<ProjectDocument>;
+        } & Partial<ProjectDocument>;
+        const data = parsed.state || parsed;
+        commit(normalizeProjectDocument(data));
+        setSelectedItems([]);
+        showToast('JSON project loaded');
+      } catch {
+        showToast('Failed to read JSON file');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleImageFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = String(ev.target?.result || '');
+      const img = new Image();
+      img.onload = () => {
+        const w = Math.min(480, img.naturalWidth || 320);
+        const h = w * (img.naturalHeight / Math.max(1, img.naturalWidth));
+        const item: ReferenceImageItem = {
+          id: uid('img'),
+          src: dataUrl,
+          x: 100,
+          y: 80,
+          width: w,
+          height: h,
+          opacity: 0.65,
+          locked: false,
+          zIndex: 0,
+        };
+        imageCacheRef.current[item.id] = img;
+        commit((d) => ({ ...d, images: [...d.images, item] }));
+        setSelectedItems([{ id: item.id, kind: 'image' }]);
+        showToast('Reference image inserted');
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 flex flex-col h-screen overflow-hidden">
+      <Header
+        tool={tool}
+        setTool={setTool}
+        onToggleLeft={() =>
+          window.innerWidth < 1024 ? setLeftOpenMobile((v) => !v) : setLeftHiddenDesktop((v) => !v)
+        }
+        onToggleRight={() =>
+          window.innerWidth < 1024 ? setRightOpenMobile((v) => !v) : setRightHiddenDesktop((v) => !v)
+        }
+        onFitToScreen={fitToScreen}
+        onOpenExport={() => setExportOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onTriggerImage={() => imageInputRef.current?.click()}
+        onImportJson={handleImportJson}
+      />
+
+      <div className="flex-1 flex overflow-hidden relative">
+        {(leftOpenMobile || rightOpenMobile) && (
+          <div
+            onClick={() => {
+              setLeftOpenMobile(false);
+              setRightOpenMobile(false);
+            }}
+            className="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px] z-20 lg:hidden"
+          />
+        )}
+
+        <LeftSidebar
+          openMobile={leftOpenMobile}
+          hiddenDesktop={leftHiddenDesktop}
+          onCloseMobile={() => setLeftOpenMobile(false)}
+          onAddSymbol={(type) => {
+            const c = canvasRef.current;
+            const mid = c ? screenToWorld(c.clientWidth / 2, c.clientHeight / 2) : { x: 300, y: 200 };
+            addSymbolAt(type, mid.x, mid.y);
+          }}
+          onClear={() => {
+            commit({ ...EMPTY_PROJECT_STATE });
+            setSelectedItems([]);
+            imageCacheRef.current = {};
+            showToast('Drawing canvas cleared');
+          }}
+          onLoadExample={() => {
+            commit(createDefaultExampleProject());
+            setSelectedItems([]);
+            showToast('Sample floor plan loaded');
+          }}
+        />
+
+        <EditorCanvas
+          canvasRef={canvasRef}
+          viewRef={viewRef}
+          interactRef={interactRef}
+          tool={tool}
+          setTool={setTool}
+          selectedItems={selectedItems}
+          setSelectedItems={setSelectedItems}
+          zoomInput={zoomInput}
+          setZoomInput={setZoomInput}
+          setZoomLevel={setZoomLevel}
+          fitToScreen={fitToScreen}
+          screenToWorld={screenToWorld}
+          addSymbolAt={addSymbolAt}
+          handleImageFile={handleImageFile}
+          onOpenContextMenu={setContextMenu}
+          onCloseContextMenu={() => setContextMenu(null)}
+          draw={draw}
+          leftHiddenDesktop={leftHiddenDesktop}
+          rightHiddenDesktop={rightHiddenDesktop}
+        />
+
+        <RightSidebar
+          openMobile={rightOpenMobile}
+          hiddenDesktop={rightHiddenDesktop}
+          onCloseMobile={() => setRightOpenMobile(false)}
+          selectedItems={selectedItems}
+          setSelectedItems={setSelectedItems}
+          onDeleteSelected={deleteSelected}
+          onFlipSelected={flipSelected}
+          onGroup={groupSelected}
+          onUngroup={ungroupSelected}
+          onChangeLayer={changeSelectedLayer}
+          onOpenAbout={() => setAboutOpen(true)}
+          showToast={showToast}
+        />
+      </div>
+
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleImageFile(file);
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
+
+      <CanvasContextMenu
+        position={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onRotate={rotateSelected}
+        onFlip={flipSelected}
+        onGroup={groupSelected}
+        onUngroup={ungroupSelected}
+        onChangeLayer={changeSelectedLayer}
+        onFitToScreen={fitToScreen}
+        onDelete={deleteSelected}
+      />
+
+      <ExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        includeBomPng={includeBomPng}
+        setIncludeBomPng={setIncludeBomPng}
+        onExportPng={() => {
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          exportCanvasPng(canvas, () => {
+            setExportOpen(false);
+            showToast(
+              includeBomPng ? 'PNG image exported with bill of materials' : 'PNG image exported'
+            );
+          });
+        }}
+        onExportSvg={() => {
+          const canvas = canvasRef.current;
+          exportProjectSvg(
+            doc,
+            viewRef.current,
+            canvas?.clientWidth || 1000,
+            canvas?.clientHeight || 700
+          );
+          setExportOpen(false);
+          showToast('SVG file exported');
+        }}
+        onExportJson={() => {
+          exportProjectJson(doc);
+          setExportOpen(false);
+          showToast('JSON project saved');
+        }}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        isDark={isDark}
+        onToggleTheme={() => setIsDark((v) => !v)}
+      />
+
+      <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+
+      <Toast message={toastMessage} />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ProjectProvider>
+      <EditorWorkspace />
+    </ProjectProvider>
+  );
+}

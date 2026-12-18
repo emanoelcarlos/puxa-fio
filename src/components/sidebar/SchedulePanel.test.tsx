@@ -1,0 +1,57 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
+import { ProjectProvider } from '../../context/ProjectContext';
+import { normalizeSymbol, normalizeText } from '../../utils/normalize';
+import { SchedulePanel } from './SchedulePanel';
+
+describe('SchedulePanel', () => {
+  it('displays circuit summary, toggles BOM by room, and selects matching symbols on click', async () => {
+    const user = userEvent.setup();
+    const setSelectedItems = vi.fn();
+    const showToast = vi.fn();
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...EMPTY_PROJECT_STATE,
+        texts: [normalizeText({ id: 't1', x: 50, y: 50, label: 'KITCHEN' })],
+        symbols: [
+          normalizeSymbol({
+            id: 'l1',
+            type: 'light_ceiling',
+            x: 50,
+            y: 50,
+            circuit: 'C1',
+            power: 100,
+          }),
+          normalizeSymbol({
+            id: 'o1',
+            type: 'outlet_tue',
+            x: 60,
+            y: 50,
+            circuit: 'C3',
+            power: 1270,
+          }),
+        ],
+      })
+    );
+
+    render(
+      <ProjectProvider>
+        <SchedulePanel setSelectedItems={setSelectedItems} showToast={showToast} />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('1370 VA')).toBeInTheDocument();
+    expect(screen.getByText('10.0 A')).toBeInTheDocument();
+
+    await user.click(screen.getByText('Ceiling Light Point'));
+    expect(setSelectedItems).toHaveBeenCalledWith([{ id: 'l1', kind: 'symbol' }]);
+    expect(showToast).toHaveBeenCalledWith('1 item(s) selected');
+
+    await user.click(screen.getByLabelText('By room'));
+    expect(screen.getByText('KITCHEN')).toBeInTheDocument();
+  });
+});
