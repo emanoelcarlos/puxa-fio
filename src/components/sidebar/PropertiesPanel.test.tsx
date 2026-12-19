@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
 import { ProjectProvider } from '../../context/ProjectContext';
-import { normalizeSymbol } from '../../utils/normalize';
+import { normalizeSymbol, normalizeWall } from '../../utils/normalize';
 import { PropertiesPanel } from './PropertiesPanel';
 
 describe('PropertiesPanel', () => {
@@ -146,5 +146,32 @@ describe('PropertiesPanel', () => {
     await user.click(screen.getByRole('button', { name: '90 cm' }));
     expect(input.value).toBe('90');
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').symbols[0].widthMeters).toBe(0.9);
+  });
+
+  it('edits exact wall length in meters from the PropertiesPanel', async () => {
+    const user = userEvent.setup();
+    const wall = normalizeWall({ id: 'w1', x1: 0, y1: 0, x2: 120, y2: 0 }); // 2.00 m
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE, walls: [wall] }));
+
+    render(
+      <ProjectProvider>
+        <PropertiesPanel
+          selectedItems={[{ id: 'w1', kind: 'wall' }]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    const input = screen.getByLabelText('Comprimento (m)') as HTMLInputElement;
+    expect(input.value).toBe('2.00');
+
+    await user.clear(input);
+    await user.type(input, '3.5');
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').walls[0].x2).toBeCloseTo(210, 4);
   });
 });

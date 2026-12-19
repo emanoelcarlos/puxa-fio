@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_PROJECT_STATE, PIXELS_PER_METER } from '../constants/editor';
 import type { WallItem } from '../types/project';
 import {
+  constrainToOrthoAngle,
   distToSegment,
   expandSelectionWithGroups,
   getAllLayeredItems,
@@ -13,6 +14,7 @@ import {
   hitTestAnyConduitLabel,
   hitTestElements,
   hitTestSelectedHandle,
+  resizeWallLengthMeters,
   snapPointToGrid,
   snapToNearestWall,
 } from './geometry';
@@ -189,5 +191,19 @@ describe('geometry utilities', () => {
 
     // Window edge (+38px from center) selects the window instead of the wall
     expect(hitTestElements(doc, { x: 298, y: 100 })).toEqual({ id: 'win1', kind: 'symbol' });
+  });
+
+  it('constrains angles to 45/90-degree increments and resizes wall length in meters along its axis', () => {
+    const nearlyHorizontal = constrainToOrthoAngle({ x: 0, y: 0 }, { x: 100, y: 12 });
+    expect(nearlyHorizontal.y).toBeCloseTo(0, 5);
+    expect(nearlyHorizontal.x).toBeGreaterThan(100);
+
+    const nearlyDiagonal = constrainToOrthoAngle({ x: 10, y: 10 }, { x: 110, y: 95 });
+    expect(nearlyDiagonal.x - 10).toBeCloseTo(nearlyDiagonal.y - 10, 5);
+
+    const wall = normalizeWall({ id: 'w1', x1: 60, y1: 60, x2: 180, y2: 60 });
+    const resized = resizeWallLengthMeters(wall, 3.5);
+    expect(resized.x2).toBeCloseTo(60 + 3.5 * PIXELS_PER_METER, 5);
+    expect(resized.y2).toBeCloseTo(60, 5);
   });
 });

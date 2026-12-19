@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { PIXELS_PER_METER } from '../../constants/editor';
 import { SYMBOL_CATALOG } from '../../constants/symbolCatalog';
 import { useProject } from '../../context/ProjectContext';
@@ -10,11 +11,63 @@ import type {
   SelectionRef,
   SwitchSectionType,
   SymbolItem,
+  WallItem,
 } from '../../types/project';
+import { resizeWallLengthMeters } from '../../utils/geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol } from '../../utils/normalize';
 import { getAutoSymbolRoomName } from '../../utils/schedule';
 import { TrashIcon } from '../common/Icons';
 import { LayerOrderControls } from './LayerOrderControls';
+
+function WallLengthField({
+  wall,
+  onResize,
+}: {
+  wall: WallItem;
+  onResize: (patch: Pick<WallItem, 'x2' | 'y2'>) => void;
+}) {
+  const currentMeters = Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1) / PIXELS_PER_METER;
+  const formatted = currentMeters.toFixed(2);
+  const [draft, setDraft] = useState(formatted);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setDraft(formatted);
+  }, [wall.id, formatted, focused]);
+
+  const applyValue = (raw: string) => {
+    const parsed = parseFloat(raw.replace(',', '.'));
+    if (!Number.isNaN(parsed) && parsed >= 0.1) {
+      onResize(resizeWallLengthMeters(wall, Math.min(50, parsed)));
+    }
+  };
+
+  return (
+    <div>
+      <label htmlFor="wall-length-m" className="block text-[11px] text-slate-500 mb-1">
+        Comprimento (m)
+      </label>
+      <input
+        id="wall-length-m"
+        type="number"
+        step="0.1"
+        min="0.1"
+        max="50"
+        value={draft}
+        onFocus={() => setFocused(true)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          applyValue(e.target.value);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          setDraft(formatted);
+        }}
+        className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+      />
+    </div>
+  );
+}
 
 interface PropertiesPanelProps {
   selectedItems: SelectionRef[];
@@ -607,6 +660,10 @@ export function PropertiesPanel({
           const wall = findObj({ kind: 'wall', id: singleRef.id })!;
           return (
             <div className="space-y-2.5">
+              <WallLengthField
+                wall={wall}
+                onResize={(patch) => updateItem('wall', wall.id, patch)}
+              />
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">Espessura (px)</label>
                 <input

@@ -516,6 +516,37 @@ export function hitTestElements(doc: ProjectDocument, worldPt: Point2D): Selecti
   return null;
 }
 
+export function constrainToOrthoAngle(
+  origin: Point2D,
+  target: Point2D,
+  stepDeg = 45
+): Point2D {
+  const dx = target.x - origin.x;
+  const dy = target.y - origin.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1e-6) return target;
+  const stepRad = (stepDeg * Math.PI) / 180;
+  const snappedAngle = Math.round(Math.atan2(dy, dx) / stepRad) * stepRad;
+  return {
+    x: origin.x + Math.cos(snappedAngle) * dist,
+    y: origin.y + Math.sin(snappedAngle) * dist,
+  };
+}
+
+export function resizeWallLengthMeters(wall: WallItem, nextMeters: number): Pick<WallItem, 'x2' | 'y2'> {
+  const safeMeters = Math.max(0.1, nextMeters);
+  const dx = wall.x2 - wall.x1;
+  const dy = wall.y2 - wall.y1;
+  const len = Math.hypot(dx, dy);
+  const ux = len > 1e-6 ? dx / len : 1;
+  const uy = len > 1e-6 ? dy / len : 0;
+  const nextLenPx = safeMeters * PIXELS_PER_METER;
+  return {
+    x2: wall.x1 + ux * nextLenPx,
+    y2: wall.y1 + uy * nextLenPx,
+  };
+}
+
 export function formatMeters(meters: number, decimals = 2): string {
   return meters.toFixed(decimals);
 }

@@ -20,6 +20,7 @@ import type {
 } from '../../types/editor';
 import type { SelectionRef } from '../../types/project';
 import {
+  constrainToOrthoAngle,
   expandSelectionWithGroups,
   formatMeters,
   hitTestAnyConduitLabel,
@@ -37,8 +38,8 @@ import { FitScreenIcon } from '../common/Icons';
 const TOOL_HINTS: Record<EditorTool, string> = {
   ruler: 'Régua: clique e arraste para medir distância em metros',
   area: 'Área: clique e arraste para medir m²',
-  wall: 'Parede: clique e arraste para desenhar uma parede',
-  conduit: 'Eletroduto: clique e arraste entre dois pontos',
+  wall: 'Parede: clique e arraste para desenhar (Shift: trava 45°/90°)',
+  conduit: 'Eletroduto: clique e arraste entre dois pontos (Shift: trava 45°/90°)',
   text: 'Cômodo: clique na planta para inserir um rótulo de ambiente',
   pan: 'Mover tela: arraste o canvas para deslocar a visualização',
   select: 'Arraste símbolos do painel esquerdo ou escolha uma ferramenta acima',
@@ -308,9 +309,18 @@ export function EditorCanvas({
     const snapped = snapPointToGrid(rawWorld, doc.gridStepMeters, doc.snapEnabled);
     const it = interactRef.current;
 
-    it.mouseWorld = snapped;
+    const activeDrawPoint =
+      it.isDrawing && it.drawStart && e.shiftKey
+        ? snapPointToGrid(
+            constrainToOrthoAngle(it.drawStart, rawWorld),
+            doc.gridStepMeters,
+            doc.snapEnabled
+          )
+        : snapped;
+
+    it.mouseWorld = activeDrawPoint;
     setCursorCoords(
-      `${formatMeters(snapped.x / PIXELS_PER_METER)}m , ${formatMeters(snapped.y / PIXELS_PER_METER)}m`
+      `${formatMeters(activeDrawPoint.x / PIXELS_PER_METER)}m , ${formatMeters(activeDrawPoint.y / PIXELS_PER_METER)}m`
     );
 
     if (it.isPanning) {
@@ -404,7 +414,15 @@ export function EditorCanvas({
       }
 
       if (handle.type === 'conduit-p1' || handle.type === 'conduit-p2') {
-        const pt = doc.snapEnabled ? snapped : rawWorld;
+        const origCond = orig.conduits.find((c) => c.id === handle.conduitId);
+        const anchor =
+          origCond && e.shiftKey
+            ? handle.type === 'conduit-p1'
+              ? { x: origCond.x2, y: origCond.y2 }
+              : { x: origCond.x1, y: origCond.y1 }
+            : null;
+        const target = anchor ? constrainToOrthoAngle(anchor, rawWorld) : rawWorld;
+        const pt = doc.snapEnabled ? snapPointToGrid(target, doc.gridStepMeters, true) : target;
         replaceNoHistory((d) => ({
           ...d,
           conduits: d.conduits.map((c) => {
@@ -418,7 +436,15 @@ export function EditorCanvas({
       }
 
       if (handle.type === 'wall-p1' || handle.type === 'wall-p2') {
-        const pt = doc.snapEnabled ? snapped : rawWorld;
+        const origWall = orig.walls.find((w) => w.id === handle.wallId);
+        const anchor =
+          origWall && e.shiftKey
+            ? handle.type === 'wall-p1'
+              ? { x: origWall.x2, y: origWall.y2 }
+              : { x: origWall.x1, y: origWall.y1 }
+            : null;
+        const target = anchor ? constrainToOrthoAngle(anchor, rawWorld) : rawWorld;
+        const pt = doc.snapEnabled ? snapPointToGrid(target, doc.gridStepMeters, true) : target;
         replaceNoHistory((d) => ({
           ...d,
           walls: d.walls.map((w) => {
