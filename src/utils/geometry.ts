@@ -5,6 +5,7 @@ import type {
   ConduitItem,
   LayerVisibility,
   ProjectDocument,
+  ReferenceImageItem,
   SelectionRef,
   SymbolItem,
   WallItem,
@@ -681,6 +682,27 @@ export function syncConduitsForMovedSymbols(
       cy: c.cy + (sdy + edy) / 2,
     };
   });
+}
+
+export function calibrateReferenceImageScale(
+  image: ReferenceImageItem,
+  p1: Point2D,
+  p2: Point2D,
+  realMeters: number
+): Pick<ReferenceImageItem, 'x' | 'y' | 'width' | 'height'> | null {
+  const measuredPx = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+  if (!Number.isFinite(measuredPx) || measuredPx < 1) return null;
+  if (!Number.isFinite(realMeters) || realMeters <= 0) return null;
+
+  const targetPx = Math.max(0.05, realMeters) * PIXELS_PER_METER;
+  const factor = Math.max(0.05, Math.min(20, targetPx / measuredPx));
+
+  return {
+    x: p1.x + (image.x - p1.x) * factor,
+    y: p1.y + (image.y - p1.y) * factor,
+    width: image.width * factor,
+    height: image.height * factor,
+  };
 }
 
 export function formatMeters(meters: number, decimals = 2): string {

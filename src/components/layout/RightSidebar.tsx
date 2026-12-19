@@ -20,6 +20,9 @@ interface RightSidebarProps {
   onGroup: () => void;
   onUngroup: () => void;
   onChangeLayer: (direction: LayerDirection) => void;
+  calibratingImageId: string | null;
+  onStartImageCalibration: (imageId: string) => void;
+  onCancelImageCalibration: () => void;
   onOpenAbout: () => void;
   showToast: (msg: string) => void;
 }
@@ -38,6 +41,9 @@ export function RightSidebar({
   onGroup,
   onUngroup,
   onChangeLayer,
+  calibratingImageId,
+  onStartImageCalibration,
+  onCancelImageCalibration,
   onOpenAbout,
   showToast,
 }: RightSidebarProps) {
@@ -94,6 +100,9 @@ export function RightSidebar({
             onGroup={onGroup}
             onUngroup={onUngroup}
             onChangeLayer={onChangeLayer}
+            calibratingImageId={calibratingImageId}
+            onStartImageCalibration={onStartImageCalibration}
+            onCancelImageCalibration={onCancelImageCalibration}
           />
         ) : (
           <SchedulePanel

@@ -22,6 +22,7 @@ import type {
   ContextMenuPosition,
   EditorTool,
   FlipAxis,
+  ImageCalibrationState,
   LayerDirection,
   Point2D,
   ViewportState,
@@ -36,6 +37,7 @@ import {
   exportProjectSvg,
 } from './utils/export';
 import {
+  calibrateReferenceImageScale,
   CEILING_OR_FLOOR_SYMBOLS,
   getAllLayeredItems,
   getWallOffsetForSymbol,
@@ -71,6 +73,7 @@ function createInitialInteractionState(): CanvasInteractionState {
     marqueeEnd: { x: 0, y: 0 },
     snapTarget: null,
     smartGuides: [],
+    calibration: null,
   };
 }
 
@@ -94,6 +97,7 @@ function EditorWorkspace() {
   const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
   const [hasClipboard, setHasClipboard] = useState(false);
   const [highlightedCircuit, setHighlightedCircuit] = useState<string | null>(null);
+  const [calibration, setCalibration] = useState<ImageCalibrationState | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -110,6 +114,16 @@ function EditorWorkspace() {
   useEffect(() => {
     interactRef.current.selectedItems = selectedItems;
   }, [selectedItems]);
+
+  useEffect(() => {
+    interactRef.current.calibration = calibration;
+  }, [calibration]);
+
+  useEffect(() => {
+    if (calibration && !doc.images.some((img) => img.id === calibration.imageId)) {
+      setCalibration(null);
+    }
+  }, [calibration, doc.images]);
 
   useEffect(() => {
     setSelectedItems((prev) => {
@@ -502,7 +516,52 @@ function EditorWorkspace() {
     [selectedItems, commit]
   );
 
+  const startImageCalibration = useCallback(
+    (imageId: string) => {
+      setTool('select');
+      setCalibration({ imageId, p1: null, p2: null });
+      showToast('Clique em 2 pontos de uma medida conhecida na imagem');
+    },
+    [showToast]
+  );
+
+  const cancelImageCalibration = useCallback(() => {
+    setCalibration(null);
+  }, []);
+
+  const applyImageCalibration = useCallback(
+    (realMeters: number) => {
+      if (!calibration || !calibration.p1 || !calibration.p2) return;
+      const targetImage = doc.images.find((img) => img.id === calibration.imageId);
+      if (!targetImage) {
+        setCalibration(null);
+        return;
+      }
+      const patch = calibrateReferenceImageScale(
+        targetImage,
+        calibration.p1,
+        calibration.p2,
+        realMeters
+      );
+      if (!patch) return;
+
+      commit((d) => ({
+        ...d,
+        images: d.images.map((img) =>
+          img.id === calibration.imageId ? { ...img, ...patch } : img
+        ),
+      }));
+      setCalibration(null);
+      showToast('Escala da imagem calibrada');
+    },
+    [calibration, doc.images, commit, showToast]
+  );
+
   const handleEscape = useCallback(() => {
+    if (calibration) {
+      setCalibration(null);
+      return;
+    }
     if (exportOpen || settingsOpen || aboutOpen || contextMenu) {
       setExportOpen(false);
       setSettingsOpen(false);
@@ -515,7 +574,7 @@ function EditorWorkspace() {
       return;
     }
     setSelectedItems([]);
-  }, [exportOpen, settingsOpen, aboutOpen, contextMenu, highlightedCircuit]);
+  }, [calibration, exportOpen, settingsOpen, aboutOpen, contextMenu, highlightedCircuit]);
 
   const handleTriggerImage = useCallback(() => {
     imageInputRef.current?.click();
@@ -664,6 +723,9 @@ function EditorWorkspace() {
           draw={draw}
           leftHiddenDesktop={leftHiddenDesktop}
           rightHiddenDesktop={rightHiddenDesktop}
+          calibration={calibration}
+          onUpdateCalibration={setCalibration}
+          onApplyCalibration={applyImageCalibration}
         />
 
         <RightSidebar
@@ -680,6 +742,9 @@ function EditorWorkspace() {
           onGroup={groupSelected}
           onUngroup={ungroupSelected}
           onChangeLayer={changeSelectedLayer}
+          calibratingImageId={calibration?.imageId ?? null}
+          onStartImageCalibration={startImageCalibration}
+          onCancelImageCalibration={cancelImageCalibration}
           onOpenAbout={() => setAboutOpen(true)}
           showToast={showToast}
         />

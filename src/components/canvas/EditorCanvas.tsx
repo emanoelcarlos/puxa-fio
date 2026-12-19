@@ -15,6 +15,7 @@ import type {
   CanvasInteractionState,
   ContextMenuPosition,
   EditorTool,
+  ImageCalibrationState,
   Point2D,
   ViewportState,
 } from '../../types/editor';
@@ -81,6 +82,9 @@ interface EditorCanvasProps {
   draw: () => void;
   leftHiddenDesktop: boolean;
   rightHiddenDesktop: boolean;
+  calibration: ImageCalibrationState | null;
+  onUpdateCalibration: (next: ImageCalibrationState | null) => void;
+  onApplyCalibration: (realMeters: number) => void;
 }
 
 export function EditorCanvas({
@@ -103,12 +107,25 @@ export function EditorCanvas({
   draw,
   leftHiddenDesktop,
   rightHiddenDesktop,
+  calibration,
+  onUpdateCalibration,
+  onApplyCalibration,
 }: EditorCanvasProps) {
   const { doc, commit, replaceNoHistory, pushSnapshot } = useProject();
   const [cursorCoords, setCursorCoords] = useState('0.00m , 0.00m');
+  const [calibrationInput, setCalibrationInput] = useState('3.00');
   const dragSnapshotPushedRef = useRef(false);
   const drawStartSymbolIdRef = useRef<string | undefined>(undefined);
   const drawEndSymbolIdRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (calibration?.p1 && calibration?.p2) {
+      const currentM =
+        Math.hypot(calibration.p2.x - calibration.p1.x, calibration.p2.y - calibration.p1.y) /
+        PIXELS_PER_METER;
+      setCalibrationInput(Math.max(0.1, currentM).toFixed(2));
+    }
+  }, [calibration?.p1, calibration?.p2]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -140,7 +157,7 @@ export function EditorCanvas({
 
   useEffect(() => {
     draw();
-  }, [draw, selectedItems, tool]);
+  }, [draw, selectedItems, tool, calibration]);
 
   const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     onCloseContextMenu();
@@ -171,6 +188,24 @@ export function EditorCanvas({
       return;
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (calibration) {
+      if (!calibration.p1) {
+        const next: ImageCalibrationState = { ...calibration, p1: rawWorld, p2: null };
+        it.calibration = next;
+        it.mouseWorld = rawWorld;
+        onUpdateCalibration(next);
+        draw();
+      } else if (!calibration.p2) {
+        if (Math.hypot(rawWorld.x - calibration.p1.x, rawWorld.y - calibration.p1.y) >= 2) {
+          const next: ImageCalibrationState = { ...calibration, p2: rawWorld };
+          it.calibration = next;
+          onUpdateCalibration(next);
+          draw();
+        }
+      }
+      return;
+    }
 
     if (it.tool === 'select') {
       const handle = hitTestSelectedHandle(doc, selectedItems, rawWorld);
@@ -335,6 +370,15 @@ export function EditorCanvas({
             doc.snapEnabled
           )
         : snapped;
+
+    if (calibration && calibration.p1 && !calibration.p2 && !it.isPanning) {
+      it.mouseWorld = rawWorld;
+      setCursorCoords(
+        `${formatMeters(rawWorld.x / PIXELS_PER_METER)}m , ${formatMeters(rawWorld.y / PIXELS_PER_METER)}m`
+      );
+      draw();
+      return;
+    }
 
     if (it.tool === 'conduit' && !it.isPanning) {
       const snapSym = findNearestElectricalSymbol(doc.symbols, rawWorld);
@@ -739,12 +783,92 @@ export function EditorCanvas({
 
       {/* Status Hint & Coordinates */}
       <div className="absolute top-2.5 left-2.5 right-2.5 sm:right-auto max-w-[calc(100%-1.25rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-xl text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 shadow-sm flex items-center gap-2 pointer-events-none">
-        <span className="min-w-0 flex-1 truncate">{TOOL_HINTS[tool]}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {calibration
+            ? !calibration.p1
+              ? 'Calibração: clique no 1º ponto de uma medida conhecida na imagem'
+              : !calibration.p2
+                ? 'Calibração: clique no 2º ponto para definir a medida conhecida'
+                : 'Calibração: informe a medida real em metros para ajustar a escala'
+            : TOOL_HINTS[tool]}
+        </span>
         <span className="text-slate-300 dark:text-slate-700 shrink-0">|</span>
         <span className="font-mono text-[11px] tabular-nums text-[#C2410C] dark:text-[#FB923C] shrink-0">
           {cursorCoords}
         </span>
       </div>
+
+      {/* 2-Point Image Calibration Prompt */}
+      {calibration && calibration.p1 && calibration.p2 && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const parsed = parseFloat(calibrationInput.replace(',', '.'));
+            if (!Number.isNaN(parsed) && parsed > 0) {
+              onApplyCalibration(parsed);
+            }
+          }}
+          className="absolute top-14 left-1/2 -translate-x-1/2 w-72 max-w-[calc(100%-1.5rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg p-3.5 space-y-2.5 z-20"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
+              Calibrar escala da imagem
+            </h3>
+            <button
+              type="button"
+              aria-label="Cancelar calibração"
+              onClick={() => onUpdateCalibration(null)}
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Distância atual na planta:{' '}
+            <span className="font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+              {formatMeters(
+                Math.hypot(
+                  calibration.p2.x - calibration.p1.x,
+                  calibration.p2.y - calibration.p1.y
+                ) / PIXELS_PER_METER
+              )}{' '}
+              m
+            </span>
+          </p>
+          <div>
+            <label
+              htmlFor="calibration-real-meters"
+              className="block text-[11px] text-slate-600 dark:text-slate-300 mb-1"
+            >
+              Medida real entre os pontos (m)
+            </label>
+            <input
+              id="calibration-real-meters"
+              type="text"
+              inputMode="decimal"
+              autoFocus
+              value={calibrationInput}
+              onChange={(e) => setCalibrationInput(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-[#EA580C]/40 select-text"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-1.5 pt-1">
+            <button
+              type="button"
+              onClick={() => onUpdateCalibration(null)}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#EA580C] hover:bg-[#C2410C] text-white cursor-pointer transition"
+            >
+              Aplicar escala
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Viewport Zoom & Snap Bar */}
       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 sm:left-4 sm:translate-x-0 flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 rounded-xl shadow-sm">

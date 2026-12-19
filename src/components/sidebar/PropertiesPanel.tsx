@@ -77,6 +77,9 @@ interface PropertiesPanelProps {
   onGroup: () => void;
   onUngroup: () => void;
   onChangeLayer: (direction: LayerDirection) => void;
+  calibratingImageId?: string | null;
+  onStartImageCalibration?: (imageId: string) => void;
+  onCancelImageCalibration?: () => void;
 }
 
 export function PropertiesPanel({
@@ -87,6 +90,9 @@ export function PropertiesPanel({
   onGroup,
   onUngroup,
   onChangeLayer,
+  calibratingImageId = null,
+  onStartImageCalibration,
+  onCancelImageCalibration,
 }: PropertiesPanelProps) {
   const { doc, commit } = useProject();
 
@@ -755,6 +761,32 @@ export function PropertiesPanel({
                 />
                 <span>Bloquear posição da imagem</span>
               </label>
+              {onStartImageCalibration && (
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                  {calibratingImageId === img.id ? (
+                    <div className="p-2.5 rounded-lg bg-[#EA580C]/10 border border-[#EA580C]/30 space-y-2">
+                      <p className="text-[11px] font-medium text-[#C2410C] dark:text-[#FB923C]">
+                        Clique em 2 pontos de uma medida conhecida na planta para calibrar a escala.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={onCancelImageCalibration}
+                        className="w-full py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                      >
+                        Cancelar calibração
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onStartImageCalibration(img.id)}
+                      className="w-full py-2 px-3 rounded-lg bg-[#EA580C]/15 hover:bg-[#EA580C]/25 text-[#C2410C] dark:text-[#FB923C] text-xs font-semibold cursor-pointer transition"
+                    >
+                      Calibrar escala (2 pontos)
+                    </button>
+                  )}
+                </div>
+              )}
               <LayerOrderControls onChangeLayer={onChangeLayer} />
             </div>
           );

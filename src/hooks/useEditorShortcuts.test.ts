@@ -29,6 +29,7 @@ function createInteractRef(): { current: CanvasInteractionState } {
       marqueeEnd: { x: 0, y: 0 },
       snapTarget: null,
       smartGuides: [],
+      calibration: null,
     },
   };
 }

@@ -523,6 +523,65 @@ function drawOverlays(
     }
     ctx.restore();
   }
+
+  if (interaction.calibration && interaction.calibration.p1) {
+    const p1 = interaction.calibration.p1;
+    const p2 = interaction.calibration.p2 || interaction.mouseWorld;
+    const inv = 1 / view.scale;
+    const distM = formatMeters(Math.hypot(p2.x - p1.x, p2.y - p1.y) / PIXELS_PER_METER);
+
+    ctx.save();
+    ctx.strokeStyle = '#EA580C';
+    ctx.lineWidth = 2.2 * inv;
+    if (!interaction.calibration.p2) ctx.setLineDash([6 * inv, 4 * inv]);
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const pts = interaction.calibration.p2 ? [p1, p2] : [p1];
+    pts.forEach((pt, idx) => {
+      ctx.fillStyle = '#EA580C';
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 5 * inv, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4 * inv;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(pt.x, pt.y - 12 * inv);
+      ctx.scale(inv, inv);
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#EA580C';
+      ctx.fillText(`P${idx + 1}`, 0, 0);
+      ctx.restore();
+    });
+
+    if (Math.hypot(p2.x - p1.x, p2.y - p1.y) > 4) {
+      ctx.save();
+      ctx.translate((p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+      ctx.scale(inv, inv);
+      const label = `${distM} m`;
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      const tw = ctx.measureText(label).width + 16;
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#EA580C';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(-tw / 2, -28, tw, 22, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FB923C';
+      ctx.fillText(label, 0, -13);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
 }
 
 export function renderScene(

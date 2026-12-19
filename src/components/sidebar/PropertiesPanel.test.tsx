@@ -180,4 +180,61 @@ describe('PropertiesPanel', () => {
     await user.type(input, '3.5');
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').walls[0].x2).toBeCloseTo(210, 4);
   });
+
+  it('starts and cancels 2-point scale calibration for a selected reference image', async () => {
+    const user = userEvent.setup();
+    const onStartImageCalibration = vi.fn();
+    const onCancelImageCalibration = vi.fn();
+    const img = {
+      id: 'img1',
+      src: 'data:image/png;base64,abc',
+      x: 50,
+      y: 50,
+      width: 300,
+      height: 200,
+      opacity: 0.65,
+      locked: false,
+      zIndex: 0,
+    };
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE, images: [img] }));
+
+    const { rerender } = render(
+      <ProjectProvider>
+        <PropertiesPanel
+          selectedItems={[{ id: 'img1', kind: 'image' }]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+          calibratingImageId={null}
+          onStartImageCalibration={onStartImageCalibration}
+          onCancelImageCalibration={onCancelImageCalibration}
+        />
+      </ProjectProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Calibrar escala (2 pontos)' }));
+    expect(onStartImageCalibration).toHaveBeenCalledWith('img1');
+
+    rerender(
+      <ProjectProvider>
+        <PropertiesPanel
+          selectedItems={[{ id: 'img1', kind: 'image' }]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+          calibratingImageId="img1"
+          onStartImageCalibration={onStartImageCalibration}
+          onCancelImageCalibration={onCancelImageCalibration}
+        />
+      </ProjectProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar calibração' }));
+    expect(onCancelImageCalibration).toHaveBeenCalledTimes(1);
+  });
 });

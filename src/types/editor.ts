@@ -28,6 +28,12 @@ export interface Point2D {
   y: number;
 }
 
+export interface ImageCalibrationState {
+  imageId: string;
+  p1: Point2D | null;
+  p2: Point2D | null;
+}
+
 export interface ViewportState {
   scale: number;
   offsetX: number;
@@ -69,6 +75,7 @@ export interface CanvasInteractionState {
   marqueeEnd: Point2D;
   snapTarget: Point2D | null;
   smartGuides: SmartGuideLine[];
+  calibration: ImageCalibrationState | null;
 }
 
 export type LayeredItem =

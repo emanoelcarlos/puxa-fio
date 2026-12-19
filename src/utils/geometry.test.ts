@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_PROJECT_STATE, PIXELS_PER_METER } from '../constants/editor';
 import type { WallItem } from '../types/project';
 import {
+  calibrateReferenceImageScale,
   constrainToOrthoAngle,
   distToSegment,
   expandSelectionWithGroups,
@@ -276,5 +277,32 @@ describe('geometry utilities', () => {
     expect(hitTestElements(doc, { x: 100, y: 100 })).toBeNull();
     expect(hitTestElements(doc, { x: 150, y: 100 })).toBeNull();
     expect(hitTestElements(doc, { x: 200, y: 100 })).toEqual({ id: 'o1', kind: 'symbol' });
+  });
+
+  it('calibrates reference image scale from 2 known points while anchoring p1', () => {
+    const img = {
+      id: 'img1',
+      src: 'data:image/png;base64,abc',
+      x: 100,
+      y: 80,
+      width: 400,
+      height: 300,
+      opacity: 0.65,
+      locked: false,
+      zIndex: 0,
+    };
+
+    // Measured 120px (2m at 60px/m), real distance is 4m -> factor = 2
+    const scaled = calibrateReferenceImageScale(img, { x: 150, y: 100 }, { x: 270, y: 100 }, 4);
+    expect(scaled).not.toBeNull();
+    expect(scaled!.width).toBeCloseTo(800, 4);
+    expect(scaled!.height).toBeCloseTo(600, 4);
+    // Anchored around p1=(150, 100): x = 150 + (100 - 150) * 2 = 50, y = 100 + (80 - 100) * 2 = 60
+    expect(scaled!.x).toBeCloseTo(50, 4);
+    expect(scaled!.y).toBeCloseTo(60, 4);
+
+    // Rejects invalid distances
+    expect(calibrateReferenceImageScale(img, { x: 100, y: 100 }, { x: 100, y: 100 }, 3)).toBeNull();
+    expect(calibrateReferenceImageScale(img, { x: 100, y: 100 }, { x: 200, y: 100 }, 0)).toBeNull();
   });
 });
