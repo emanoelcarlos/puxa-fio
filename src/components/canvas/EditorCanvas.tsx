@@ -19,6 +19,7 @@ import type {
   ViewportState,
 } from '../../types/editor';
 import type { SelectionRef } from '../../types/project';
+import { computeSmartGuides } from '../../utils/alignment';
 import {
   constrainToOrthoAngle,
   expandSelectionWithGroups,
@@ -512,23 +513,34 @@ export function EditorCanvas({
         it.selectedItems.filter((i) => i.kind === 'conduit').map((i) => i.id)
       );
 
+      let effDx = dx;
+      let effDy = dy;
+      if (doc.snapEnabled && !e.altKey) {
+        const guided = computeSmartGuides(orig, it.selectedItems, dx, dy, 6);
+        effDx = guided.dx;
+        effDy = guided.dy;
+        it.smartGuides = guided.guides;
+      } else {
+        it.smartGuides = [];
+      }
+
       replaceNoHistory((d) => {
         const nextSymbols = d.symbols.map((s) => {
           if (!selKeys.has(`symbol:${s.id}`)) return s;
           const o = orig.symbols.find((x) => x.id === s.id);
-          return o ? { ...s, x: o.x + dx, y: o.y + dy } : s;
+          return o ? { ...s, x: o.x + effDx, y: o.y + effDy } : s;
         });
 
         const baseConduits = orig.conduits.map((o) => {
           if (!selKeys.has(`conduit:${o.id}`)) return o;
           return {
             ...o,
-            x1: o.x1 + dx,
-            y1: o.y1 + dy,
-            x2: o.x2 + dx,
-            y2: o.y2 + dy,
-            cx: o.cx + dx,
-            cy: o.cy + dy,
+            x1: o.x1 + effDx,
+            y1: o.y1 + effDy,
+            x2: o.x2 + effDx,
+            y2: o.y2 + effDy,
+            cx: o.cx + effDx,
+            cy: o.cy + effDy,
           };
         });
 
@@ -545,18 +557,20 @@ export function EditorCanvas({
           images: d.images.map((img) => {
             if (!selKeys.has(`image:${img.id}`) || img.locked) return img;
             const o = orig.images.find((x) => x.id === img.id);
-            return o ? { ...img, x: o.x + dx, y: o.y + dy } : img;
+            return o ? { ...img, x: o.x + effDx, y: o.y + effDy } : img;
           }),
           symbols: nextSymbols,
           texts: d.texts.map((t) => {
             if (!selKeys.has(`text:${t.id}`)) return t;
             const o = orig.texts.find((x) => x.id === t.id);
-            return o ? { ...t, x: o.x + dx, y: o.y + dy } : t;
+            return o ? { ...t, x: o.x + effDx, y: o.y + effDy } : t;
           }),
           walls: d.walls.map((w) => {
             if (!selKeys.has(`wall:${w.id}`)) return w;
             const o = orig.walls.find((x) => x.id === w.id);
-            return o ? { ...w, x1: o.x1 + dx, y1: o.y1 + dy, x2: o.x2 + dx, y2: o.y2 + dy } : w;
+            return o
+              ? { ...w, x1: o.x1 + effDx, y1: o.y1 + effDy, x2: o.x2 + effDx, y2: o.y2 + effDy }
+              : w;
           }),
           conduits: syncedConduits,
         };
@@ -604,6 +618,7 @@ export function EditorCanvas({
     it.dragHandle = { type: 'move' };
     it.dragSnapshot = null;
     it.snapTarget = null;
+    it.smartGuides = [];
     dragSnapshotPushedRef.current = false;
 
     if (it.isMarquee) {

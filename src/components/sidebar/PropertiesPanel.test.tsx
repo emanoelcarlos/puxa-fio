@@ -85,6 +85,7 @@ describe('PropertiesPanel', () => {
     const user = userEvent.setup();
     const onGroup = vi.fn();
     const onDeleteSelected = vi.fn();
+    const onAlignSelected = vi.fn();
 
     localStorage.setItem(
       STORAGE_KEY,
@@ -106,6 +107,7 @@ describe('PropertiesPanel', () => {
           ]}
           onDeleteSelected={onDeleteSelected}
           onFlipSelected={vi.fn()}
+          onAlignSelected={onAlignSelected}
           onGroup={onGroup}
           onUngroup={vi.fn()}
           onChangeLayer={vi.fn()}
@@ -116,6 +118,10 @@ describe('PropertiesPanel', () => {
     expect(screen.getByText('2 elementos selecionados')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Agrupar (Ctrl+G)' }));
     expect(onGroup).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Esquerda' }));
+    expect(onAlignSelected).toHaveBeenCalledWith('left');
+    expect(screen.getByRole('button', { name: 'Distribuir Horiz.' })).toBeDisabled();
 
     await user.click(screen.getByTitle('Excluir (Del)'));
     expect(onDeleteSelected).toHaveBeenCalledTimes(1);

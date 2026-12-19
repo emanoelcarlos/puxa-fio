@@ -502,6 +502,26 @@ function drawOverlays(
     ctx.fill();
     ctx.restore();
   }
+
+  if (interaction.smartGuides.length > 0) {
+    const inv = 1 / view.scale;
+    ctx.save();
+    ctx.strokeStyle = '#EA580C';
+    ctx.lineWidth = 1.1 * inv;
+    ctx.setLineDash([4 * inv, 3 * inv]);
+    for (const g of interaction.smartGuides) {
+      ctx.beginPath();
+      if (g.axis === 'x') {
+        ctx.moveTo(g.coord, g.from - 16 * inv);
+        ctx.lineTo(g.coord, g.to + 16 * inv);
+      } else {
+        ctx.moveTo(g.from - 16 * inv, g.coord);
+        ctx.lineTo(g.to + 16 * inv, g.coord);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 
 export function renderScene(

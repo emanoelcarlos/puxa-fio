@@ -17,6 +17,7 @@ import { useEditorShortcuts } from './hooks/useEditorShortcuts';
 import { useTheme } from './hooks/useTheme';
 import { useToast } from './hooks/useToast';
 import type {
+  AlignAction,
   CanvasInteractionState,
   ContextMenuPosition,
   EditorTool,
@@ -26,6 +27,7 @@ import type {
   ViewportState,
 } from './types/editor';
 import type { ProjectDocument, ReferenceImageItem, SelectionRef } from './types/project';
+import { alignOrDistributeSelection } from './utils/alignment';
 import { extractSelectionPayload, pasteClipboardPayload, type ClipboardPayload } from './utils/clipboard';
 import {
   exportCanvasPng,
@@ -68,6 +70,7 @@ function createInitialInteractionState(): CanvasInteractionState {
     marqueeStart: { x: 0, y: 0 },
     marqueeEnd: { x: 0, y: 0 },
     snapTarget: null,
+    smartGuides: [],
   };
 }
 
@@ -430,6 +433,14 @@ function EditorWorkspace() {
     [selectedItems, commit]
   );
 
+  const alignSelected = useCallback(
+    (action: AlignAction) => {
+      if (selectedItems.length < 2) return;
+      commit((d) => alignOrDistributeSelection(d, selectedItems, action));
+    },
+    [selectedItems, commit]
+  );
+
   const groupSelected = useCallback(() => {
     if (selectedItems.length < 2) {
       showToast('Selecione 2 ou mais itens para agrupar');
@@ -665,6 +676,7 @@ function EditorWorkspace() {
           onToggleHighlightCircuit={setHighlightedCircuit}
           onDeleteSelected={deleteSelected}
           onFlipSelected={flipSelected}
+          onAlignSelected={alignSelected}
           onGroup={groupSelected}
           onUngroup={ungroupSelected}
           onChangeLayer={changeSelectedLayer}

@@ -6,6 +6,23 @@ export type LayerDirection = 'bottom' | 'down' | 'up' | 'top';
 
 export type FlipAxis = 'horizontal' | 'vertical';
 
+export type AlignAction =
+  | 'left'
+  | 'center-x'
+  | 'right'
+  | 'top'
+  | 'center-y'
+  | 'bottom'
+  | 'distribute-x'
+  | 'distribute-y';
+
+export interface SmartGuideLine {
+  axis: 'x' | 'y';
+  coord: number;
+  from: number;
+  to: number;
+}
+
 export interface Point2D {
   x: number;
   y: number;
@@ -51,6 +68,7 @@ export interface CanvasInteractionState {
   marqueeStart: Point2D;
   marqueeEnd: Point2D;
   snapTarget: Point2D | null;
+  smartGuides: SmartGuideLine[];
 }
 
 export type LayeredItem =

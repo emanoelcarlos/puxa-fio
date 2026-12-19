@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { PIXELS_PER_METER } from '../../constants/editor';
 import { SYMBOL_CATALOG } from '../../constants/symbolCatalog';
 import { useProject } from '../../context/ProjectContext';
-import type { DocumentElementByKind, FlipAxis, LayerDirection } from '../../types/editor';
+import type { AlignAction, DocumentElementByKind, FlipAxis, LayerDirection } from '../../types/editor';
 import type {
   ConduitItem,
   ConduitStyle,
@@ -73,6 +73,7 @@ interface PropertiesPanelProps {
   selectedItems: SelectionRef[];
   onDeleteSelected: () => void;
   onFlipSelected: (axis: FlipAxis) => void;
+  onAlignSelected?: (action: AlignAction) => void;
   onGroup: () => void;
   onUngroup: () => void;
   onChangeLayer: (direction: LayerDirection) => void;
@@ -82,6 +83,7 @@ export function PropertiesPanel({
   selectedItems,
   onDeleteSelected,
   onFlipSelected,
+  onAlignSelected,
   onGroup,
   onUngroup,
   onChangeLayer,
@@ -245,6 +247,51 @@ export function PropertiesPanel({
             Espelhar Vert. ⇅
           </button>
         </div>
+
+        {onAlignSelected && (
+          <div className="space-y-1.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Alinhar e Distribuir</p>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  ['left', 'Esquerda'],
+                  ['center-x', 'Centro H'],
+                  ['right', 'Direita'],
+                  ['top', 'Topo'],
+                  ['center-y', 'Centro V'],
+                  ['bottom', 'Base'],
+                ] as Array<[AlignAction, string]>
+              ).map(([action, label]) => (
+                <button
+                  key={action}
+                  type="button"
+                  onClick={() => onAlignSelected(action)}
+                  className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium cursor-pointer transition"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                disabled={validSelected.length < 3}
+                onClick={() => onAlignSelected('distribute-x')}
+                className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-medium cursor-pointer transition"
+              >
+                Distribuir Horiz.
+              </button>
+              <button
+                type="button"
+                disabled={validSelected.length < 3}
+                onClick={() => onAlignSelected('distribute-y')}
+                className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-medium cursor-pointer transition"
+              >
+                Distribuir Vert.
+              </button>
+            </div>
+          </div>
+        )}
 
         <LayerOrderControls onChangeLayer={onChangeLayer} />
       </div>

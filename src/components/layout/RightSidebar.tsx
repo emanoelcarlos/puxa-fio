@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { FlipAxis, LayerDirection } from '../../types/editor';
+import type { AlignAction, FlipAxis, LayerDirection } from '../../types/editor';
 import type { SelectionRef } from '../../types/project';
 import { PropertiesPanel } from '../sidebar/PropertiesPanel';
 import { SchedulePanel } from '../sidebar/SchedulePanel';
@@ -16,6 +16,7 @@ interface RightSidebarProps {
   onToggleHighlightCircuit: (circuit: string | null) => void;
   onDeleteSelected: () => void;
   onFlipSelected: (axis: FlipAxis) => void;
+  onAlignSelected: (action: AlignAction) => void;
   onGroup: () => void;
   onUngroup: () => void;
   onChangeLayer: (direction: LayerDirection) => void;
@@ -33,6 +34,7 @@ export function RightSidebar({
   onToggleHighlightCircuit,
   onDeleteSelected,
   onFlipSelected,
+  onAlignSelected,
   onGroup,
   onUngroup,
   onChangeLayer,
@@ -88,6 +90,7 @@ export function RightSidebar({
             selectedItems={selectedItems}
             onDeleteSelected={onDeleteSelected}
             onFlipSelected={onFlipSelected}
+            onAlignSelected={onAlignSelected}
             onGroup={onGroup}
             onUngroup={onUngroup}
             onChangeLayer={onChangeLayer}
