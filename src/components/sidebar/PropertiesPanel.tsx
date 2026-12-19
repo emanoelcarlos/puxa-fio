@@ -16,7 +16,7 @@ import type {
 import { resizeWallLengthMeters } from '../../utils/geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol } from '../../utils/normalize';
 import { getAutoSymbolRoomName } from '../../utils/schedule';
-import { TrashIcon } from '../common/Icons';
+import { LockIcon, TrashIcon, UnlockIcon } from '../common/Icons';
 import { LayerOrderControls } from './LayerOrderControls';
 
 function WallLengthField({
@@ -76,6 +76,8 @@ interface PropertiesPanelProps {
   onAlignSelected?: (action: AlignAction) => void;
   onGroup: () => void;
   onUngroup: () => void;
+  onToggleLockSelected?: () => void;
+  onUnlockAll?: () => void;
   onChangeLayer: (direction: LayerDirection) => void;
   calibratingImageId?: string | null;
   onStartImageCalibration?: (imageId: string) => void;
@@ -89,6 +91,8 @@ export function PropertiesPanel({
   onAlignSelected,
   onGroup,
   onUngroup,
+  onToggleLockSelected,
+  onUnlockAll,
   onChangeLayer,
   calibratingImageId = null,
   onStartImageCalibration,
@@ -145,6 +149,44 @@ export function PropertiesPanel({
   };
 
   const validSelected = selectedItems.filter((ref) => Boolean(findObj(ref)));
+  const lockedCount =
+    doc.symbols.filter((i) => i.locked).length +
+    doc.walls.filter((i) => i.locked).length +
+    doc.conduits.filter((i) => i.locked).length +
+    doc.texts.filter((i) => i.locked).length +
+    doc.images.filter((i) => i.locked).length;
+
+  const handleUnlockAll = () => {
+    if (onUnlockAll) {
+      onUnlockAll();
+      return;
+    }
+    commit((d) => ({
+      ...d,
+      symbols: d.symbols.map((i) => (i.locked ? { ...i, locked: false } : i)),
+      walls: d.walls.map((i) => (i.locked ? { ...i, locked: false } : i)),
+      conduits: d.conduits.map((i) => (i.locked ? { ...i, locked: false } : i)),
+      texts: d.texts.map((i) => (i.locked ? { ...i, locked: false } : i)),
+      images: d.images.map((i) => (i.locked ? { ...i, locked: false } : i)),
+    }));
+  };
+
+  const handleToggleLockSelection = () => {
+    if (onToggleLockSelected) {
+      onToggleLockSelected();
+      return;
+    }
+    const nextLocked = !validSelected.every((ref) => Boolean(findObj(ref)?.locked));
+    const keys = new Set(validSelected.map((r) => `${r.kind}:${r.id}`));
+    commit((d) => ({
+      ...d,
+      symbols: d.symbols.map((i) => (keys.has(`symbol:${i.id}`) ? { ...i, locked: nextLocked } : i)),
+      walls: d.walls.map((i) => (keys.has(`wall:${i.id}`) ? { ...i, locked: nextLocked } : i)),
+      conduits: d.conduits.map((i) => (keys.has(`conduit:${i.id}`) ? { ...i, locked: nextLocked } : i)),
+      texts: d.texts.map((i) => (keys.has(`text:${i.id}`) ? { ...i, locked: nextLocked } : i)),
+      images: d.images.map((i) => (keys.has(`image:${i.id}`) ? { ...i, locked: nextLocked } : i)),
+    }));
+  };
 
   if (validSelected.length === 0) {
     return (
@@ -156,6 +198,20 @@ export function PropertiesPanel({
           Clique em um símbolo, eletroduto, parede, rótulo de cômodo ou imagem de referência na
           planta para editar suas propriedades, circuito, potência e camadas.
         </p>
+        {lockedCount > 0 && (
+          <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-left flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+              {lockedCount} {lockedCount === 1 ? 'elemento bloqueado' : 'elementos bloqueados'}
+            </span>
+            <button
+              type="button"
+              onClick={handleUnlockAll}
+              className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer transition shrink-0"
+            >
+              Desbloquear todos
+            </button>
+          </div>
+        )}
         <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-left space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
           <p className="font-semibold text-slate-600 dark:text-slate-300">Atalhos úteis:</p>
           <p>
@@ -178,9 +234,9 @@ export function PropertiesPanel({
           </p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
-              Ctrl+G
+              Ctrl+G / Ctrl+L
             </kbd>{' '}
-            Agrupar / Desagrupar
+            Agrupar / Bloquear
           </p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
@@ -206,6 +262,7 @@ export function PropertiesPanel({
   }
 
   if (validSelected.length > 1) {
+    const allLocked = validSelected.every((ref) => Boolean(findObj(ref)?.locked));
     return (
       <div className="space-y-3.5">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
@@ -213,15 +270,43 @@ export function PropertiesPanel({
             <h2 className="font-bold text-sm">{validSelected.length} elementos selecionados</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">Seleção múltipla</p>
           </div>
-          <button
-            type="button"
-            onClick={onDeleteSelected}
-            title="Excluir (Del)"
-            className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
-          >
-            <TrashIcon />
-          </button>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={handleToggleLockSelection}
+              title={allLocked ? 'Desbloquear seleção (Ctrl+L)' : 'Bloquear seleção (Ctrl+L)'}
+              aria-label={allLocked ? 'Desbloquear seleção' : 'Bloquear seleção'}
+              className={`p-2 rounded-lg cursor-pointer transition ${
+                allLocked
+                  ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40'
+                  : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              {allLocked ? <LockIcon /> : <UnlockIcon />}
+            </button>
+            <button
+              type="button"
+              onClick={onDeleteSelected}
+              title="Excluir (Del)"
+              className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer transition"
+            >
+              <TrashIcon />
+            </button>
+          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={handleToggleLockSelection}
+          className={`w-full py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+            allLocked
+              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+          }`}
+        >
+          {allLocked ? <UnlockIcon className="w-3.5 h-3.5" /> : <LockIcon className="w-3.5 h-3.5" />}
+          <span>{allLocked ? 'Desbloquear selecionados (Ctrl+L)' : 'Bloquear selecionados (Ctrl+L)'}</span>
+        </button>
 
         <div className="grid grid-cols-2 gap-1.5">
           <button
@@ -306,6 +391,7 @@ export function PropertiesPanel({
 
   const singleRef = validSelected[0];
   const singleObj = findObj(singleRef)!;
+  const singleLocked = Boolean(singleObj.locked);
 
   const renderTitle = () => {
     switch (singleRef.kind) {
@@ -357,15 +443,45 @@ export function PropertiesPanel({
           <h2 className="font-bold text-sm truncate">{renderTitle()}</h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">{renderTypeLabel()}</p>
         </div>
-        <button
-          type="button"
-          onClick={onDeleteSelected}
-          title="Excluir (Del)"
-          className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
-        >
-          <TrashIcon />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleLockSelection}
+            title={singleLocked ? 'Desbloquear elemento (Ctrl+L)' : 'Bloquear elemento (Ctrl+L)'}
+            aria-label={singleLocked ? 'Desbloquear elemento' : 'Bloquear elemento'}
+            className={`p-2 rounded-lg cursor-pointer transition ${
+              singleLocked
+                ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40'
+                : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            {singleLocked ? <LockIcon /> : <UnlockIcon />}
+          </button>
+          <button
+            type="button"
+            onClick={onDeleteSelected}
+            title="Excluir (Del)"
+            className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer transition"
+          >
+            <TrashIcon />
+          </button>
+        </div>
       </div>
+
+      {singleLocked && (
+        <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 flex items-center justify-between gap-2">
+          <span className="text-[11px] text-amber-800 dark:text-amber-300 leading-snug">
+            Elemento bloqueado (não pode ser movido nem selecionado com retângulo).
+          </span>
+          <button
+            type="button"
+            onClick={handleToggleLockSelection}
+            className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer shrink-0 transition"
+          >
+            Desbloquear
+          </button>
+        </div>
+      )}
 
       {singleRef.kind === 'symbol' &&
         (() => {

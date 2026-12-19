@@ -7,6 +7,7 @@ interface CanvasContextMenuProps {
   canPaste: boolean;
   canGroup: boolean;
   canUngroup: boolean;
+  allSelectedLocked?: boolean;
   onClose: () => void;
   onCopy: () => void;
   onPaste: () => void;
@@ -15,6 +16,7 @@ interface CanvasContextMenuProps {
   onFlip: (axis: FlipAxis) => void;
   onGroup: () => void;
   onUngroup: () => void;
+  onToggleLock?: () => void;
   onChangeLayer: (dir: LayerDirection) => void;
   onFitToScreen: () => void;
   onDelete: () => void;
@@ -27,6 +29,7 @@ export function CanvasContextMenu({
   canPaste,
   canGroup,
   canUngroup,
+  allSelectedLocked = false,
   onClose,
   onCopy,
   onPaste,
@@ -35,6 +38,7 @@ export function CanvasContextMenu({
   onFlip,
   onGroup,
   onUngroup,
+  onToggleLock,
   onChangeLayer,
   onFitToScreen,
   onDelete,
@@ -130,6 +134,17 @@ export function CanvasContextMenu({
       >
         Desagrupar
       </button>
+      {onToggleLock && (
+        <button
+          type="button"
+          disabled={!hasSelection}
+          onClick={() => run(onToggleLock)}
+          className={itemClass}
+        >
+          <span>{allSelectedLocked ? 'Desbloquear' : 'Bloquear'}</span>
+          <span className="font-mono text-slate-400">Ctrl+L</span>
+        </button>
+      )}
       <button
         type="button"
         disabled={!hasSelection}

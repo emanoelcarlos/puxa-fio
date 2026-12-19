@@ -92,6 +92,28 @@ function drawImageItem(
   ctx.restore();
 }
 
+function drawLockBadge(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Mini padlock glyph
+  ctx.strokeStyle = '#fbbf24';
+  ctx.fillStyle = '#fbbf24';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(0, -1.6, 2.1, Math.PI, 0);
+  ctx.stroke();
+  ctx.fillRect(-3, -1.5, 6, 4.8);
+  ctx.restore();
+}
+
 function drawWallItem(
   ctx: CanvasRenderingContext2D,
   item: WallItem,
@@ -111,7 +133,8 @@ function drawWallItem(
   const cuts = getWallDoorCuts(item, symbols, globalSymbolScale, allWalls);
 
   ctx.save();
-  ctx.strokeStyle = selected ? '#EA580C' : item.color || (isDark ? '#e2e8f0' : '#0f172a');
+  const selColor = item.locked ? '#f59e0b' : '#EA580C';
+  ctx.strokeStyle = selected ? selColor : item.color || (isDark ? '#e2e8f0' : '#0f172a');
   ctx.lineWidth = item.thickness || 8;
   ctx.lineCap = 'square';
 
@@ -133,15 +156,19 @@ function drawWallItem(
   }
 
   if (selected) {
-    ctx.fillStyle = '#EA580C';
-    [
-      { x: item.x1, y: item.y1 },
-      { x: item.x2, y: item.y2 },
-    ].forEach((pt) => {
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    });
+    if (item.locked) {
+      drawLockBadge(ctx, (item.x1 + item.x2) / 2, (item.y1 + item.y2) / 2);
+    } else {
+      ctx.fillStyle = '#EA580C';
+      [
+        { x: item.x1, y: item.y1 },
+        { x: item.x2, y: item.y2 },
+      ].forEach((pt) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
   }
   ctx.restore();
 }
@@ -232,19 +259,23 @@ function drawConduitItem(
   }
 
   if (selected) {
-    ctx.fillStyle = '#EA580C';
-    [
-      { x: item.x1, y: item.y1 },
-      { x: item.x2, y: item.y2 },
-    ].forEach((pt) => {
+    if (item.locked) {
+      drawLockBadge(ctx, mx, my);
+    } else {
+      ctx.fillStyle = '#EA580C';
+      [
+        { x: item.x1, y: item.y1 },
+        { x: item.x2, y: item.y2 },
+      ].forEach((pt) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = '#10b981';
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+      ctx.arc(item.cx, item.cy, 4.5, 0, Math.PI * 2);
       ctx.fill();
-    });
-    ctx.fillStyle = '#10b981';
-    ctx.beginPath();
-    ctx.arc(item.cx, item.cy, 4.5, 0, Math.PI * 2);
-    ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -288,7 +319,7 @@ function drawSymbolItem(
 
   if (selected) {
     ctx.save();
-    ctx.strokeStyle = '#EA580C';
+    ctx.strokeStyle = item.locked ? '#f59e0b' : '#EA580C';
     ctx.lineWidth = 1.2;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
@@ -296,17 +327,21 @@ function drawSymbolItem(
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const rh = getRotateHandlePos(item, globalScale);
-    ctx.beginPath();
-    ctx.moveTo(item.x, item.y);
-    ctx.lineTo(rh.x, rh.y);
-    ctx.strokeStyle = '#10b981';
-    ctx.stroke();
+    if (item.locked) {
+      drawLockBadge(ctx, item.x + 14 * sc + 6, item.y - 14 * sc - 4);
+    } else {
+      const rh = getRotateHandlePos(item, globalScale);
+      ctx.beginPath();
+      ctx.moveTo(item.x, item.y);
+      ctx.lineTo(rh.x, rh.y);
+      ctx.strokeStyle = '#10b981';
+      ctx.stroke();
 
-    ctx.fillStyle = '#10b981';
-    ctx.beginPath();
-    ctx.arc(rh.x, rh.y, 4.5, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.arc(rh.x, rh.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 }
@@ -328,10 +363,14 @@ function drawRoomTextItem(
     ctx.fillText(item.area, item.x, item.y + 13);
   }
   if (selected) {
-    ctx.strokeStyle = '#EA580C';
+    ctx.strokeStyle = item.locked ? '#f59e0b' : '#EA580C';
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);
     ctx.strokeRect(item.x - 54, item.y - 13, 108, item.area ? 31 : 18);
+    ctx.setLineDash([]);
+    if (item.locked) {
+      drawLockBadge(ctx, item.x + 54, item.y - 13);
+    }
   }
   ctx.restore();
 }

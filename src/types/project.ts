@@ -65,6 +65,7 @@ export interface SymbolItem {
   sections?: SwitchSectionType[];
   labelOffsetX: number;
   labelOffsetY: number;
+  locked?: boolean;
   zIndex?: number;
 }
 
@@ -76,6 +77,7 @@ export interface WallItem {
   y2: number;
   thickness: number;
   color: string;
+  locked?: boolean;
   zIndex?: number;
 }
 
@@ -103,6 +105,7 @@ export interface ConduitItem {
   labelOffsetY: number;
   startSymbolId?: string;
   endSymbolId?: string;
+  locked?: boolean;
   zIndex?: number;
 }
 
@@ -115,6 +118,7 @@ export interface RoomTextItem {
   color: string;
   fontSize: number;
   fontWeight: string;
+  locked?: boolean;
   zIndex?: number;
 }
 

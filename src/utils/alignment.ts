@@ -13,19 +13,19 @@ function getItemAnchor(doc: ProjectDocument, ref: SelectionRef): { x: number; y:
   switch (ref.kind) {
     case 'symbol': {
       const s = doc.symbols.find((i) => i.id === ref.id);
-      return s ? { x: s.x, y: s.y } : null;
+      return s && !s.locked ? { x: s.x, y: s.y } : null;
     }
     case 'text': {
       const t = doc.texts.find((i) => i.id === ref.id);
-      return t ? { x: t.x, y: t.y } : null;
+      return t && !t.locked ? { x: t.x, y: t.y } : null;
     }
     case 'wall': {
       const w = doc.walls.find((i) => i.id === ref.id);
-      return w ? { x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2 } : null;
+      return w && !w.locked ? { x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2 } : null;
     }
     case 'conduit': {
       const c = doc.conduits.find((i) => i.id === ref.id);
-      return c ? { x: (c.x1 + c.x2) / 2, y: (c.y1 + c.y2) / 2 } : null;
+      return c && !c.locked ? { x: (c.x1 + c.x2) / 2, y: (c.y1 + c.y2) / 2 } : null;
     }
     case 'image': {
       const img = doc.images.find((i) => i.id === ref.id);

@@ -19,6 +19,8 @@ interface RightSidebarProps {
   onAlignSelected: (action: AlignAction) => void;
   onGroup: () => void;
   onUngroup: () => void;
+  onToggleLockSelected: () => void;
+  onUnlockAll: () => void;
   onChangeLayer: (direction: LayerDirection) => void;
   calibratingImageId: string | null;
   onStartImageCalibration: (imageId: string) => void;
@@ -40,6 +42,8 @@ export function RightSidebar({
   onAlignSelected,
   onGroup,
   onUngroup,
+  onToggleLockSelected,
+  onUnlockAll,
   onChangeLayer,
   calibratingImageId,
   onStartImageCalibration,
@@ -99,6 +103,8 @@ export function RightSidebar({
             onAlignSelected={onAlignSelected}
             onGroup={onGroup}
             onUngroup={onUngroup}
+            onToggleLockSelected={onToggleLockSelected}
+            onUnlockAll={onUnlockAll}
             onChangeLayer={onChangeLayer}
             calibratingImageId={calibratingImageId}
             onStartImageCalibration={onStartImageCalibration}

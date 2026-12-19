@@ -48,6 +48,7 @@ describe('useEditorShortcuts', () => {
     const duplicateSelected = vi.fn();
     const groupSelected = vi.fn();
     const ungroupSelected = vi.fn();
+    const toggleLockSelected = vi.fn();
     const deleteSelected = vi.fn();
     const moveSelected = vi.fn();
     const onEscape = vi.fn();
@@ -62,6 +63,7 @@ describe('useEditorShortcuts', () => {
         duplicateSelected,
         groupSelected,
         ungroupSelected,
+        toggleLockSelected,
         deleteSelected,
         moveSelected,
         rotateSelected,
@@ -115,14 +117,16 @@ describe('useEditorShortcuts', () => {
     expect(groupSelected).toHaveBeenCalledTimes(1);
     expect(ungroupSelected).toHaveBeenCalledTimes(1);
 
-    // Copy requires selection; Paste & Duplicate fire with Ctrl
+    // Copy and Lock require selection; Paste & Duplicate fire with Ctrl
     interactRef.current.selectedItems = [{ id: 's1', kind: 'symbol' }];
     press('c', { ctrlKey: true });
     press('v', { ctrlKey: true });
     press('d', { ctrlKey: true });
+    press('l', { ctrlKey: true });
     expect(copySelected).toHaveBeenCalledTimes(1);
     expect(pasteClipboard).toHaveBeenCalledTimes(1);
     expect(duplicateSelected).toHaveBeenCalledTimes(1);
+    expect(toggleLockSelected).toHaveBeenCalledTimes(1);
   });
 
   it('ignores single-key tool shortcuts when Ctrl/Cmd/Alt is pressed and still handles Escape inside inputs', () => {

@@ -237,4 +237,45 @@ describe('PropertiesPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Cancelar calibração' }));
     expect(onCancelImageCalibration).toHaveBeenCalledTimes(1);
   });
+
+  it('locks and unlocks elements from PropertiesPanel and unlocks all from empty state', async () => {
+    const user = userEvent.setup();
+    const sym = normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 100, y: 100 });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE, symbols: [sym] }));
+
+    const { rerender } = render(
+      <ProjectProvider>
+        <PropertiesPanel
+          selectedItems={[{ id: 's1', kind: 'symbol' }]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Bloquear elemento' }));
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').symbols[0].locked).toBe(true);
+    expect(screen.getByText(/Elemento bloqueado/)).toBeInTheDocument();
+
+    // When nothing is selected, empty state shows locked count + Desbloquear todos
+    rerender(
+      <ProjectProvider>
+        <PropertiesPanel
+          selectedItems={[]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('1 elemento bloqueado')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Desbloquear todos' }));
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').symbols[0].locked).toBe(false);
+  });
 });

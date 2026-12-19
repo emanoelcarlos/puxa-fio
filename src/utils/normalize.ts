@@ -100,6 +100,7 @@ export function normalizeSymbol(raw: RawSymbolInput): SymbolItem {
     scale,
     labelOffsetX: typeof raw.labelOffsetX === 'number' && !Number.isNaN(raw.labelOffsetX) ? raw.labelOffsetX : 0,
     labelOffsetY: typeof raw.labelOffsetY === 'number' && !Number.isNaN(raw.labelOffsetY) ? raw.labelOffsetY : 0,
+    locked: Boolean(raw.locked),
   };
 
   if (isOutletSymbol(type)) {
@@ -138,6 +139,7 @@ export function normalizeWall(raw: RawWallInput): WallItem {
     y2: Number(raw.y2) || 0,
     thickness: Number(raw.thickness) || 8,
     color: raw.color ?? raw.fill ?? raw.stroke ?? '',
+    locked: Boolean(raw.locked),
     zIndex: raw.zIndex,
   };
 }
@@ -172,6 +174,7 @@ export function normalizeConduit(raw: RawConduitInput): ConduitItem {
     labelOffsetY: typeof raw.labelOffsetY === 'number' && !Number.isNaN(raw.labelOffsetY) ? raw.labelOffsetY : 0,
     startSymbolId: raw.startSymbolId || undefined,
     endSymbolId: raw.endSymbolId || undefined,
+    locked: Boolean(raw.locked),
     zIndex: raw.zIndex,
   };
 }
@@ -188,6 +191,7 @@ export function normalizeText(raw: RawTextInput): RoomTextItem {
     color: raw.color ?? '',
     fontSize: Number(raw.fontSize) || 11,
     fontWeight: raw.fontWeight || '700',
+    locked: Boolean(raw.locked),
     zIndex: raw.zIndex,
   };
 }

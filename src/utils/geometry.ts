@@ -237,6 +237,21 @@ export function hitTestAnyConduitLabel(doc: ProjectDocument, worldPt: Point2D): 
   return null;
 }
 
+export function isElementLocked(doc: ProjectDocument, ref: SelectionRef): boolean {
+  switch (ref.kind) {
+    case 'symbol':
+      return Boolean(doc.symbols.find((i) => i.id === ref.id)?.locked);
+    case 'wall':
+      return Boolean(doc.walls.find((i) => i.id === ref.id)?.locked);
+    case 'conduit':
+      return Boolean(doc.conduits.find((i) => i.id === ref.id)?.locked);
+    case 'text':
+      return Boolean(doc.texts.find((i) => i.id === ref.id)?.locked);
+    case 'image':
+      return Boolean(doc.images.find((i) => i.id === ref.id)?.locked);
+  }
+}
+
 export function hitTestSelectedHandle(
   doc: ProjectDocument,
   selectedItems: SelectionRef[],
@@ -252,7 +267,7 @@ export function hitTestSelectedHandle(
 
   for (let i = doc.symbols.length - 1; i >= 0; i--) {
     const sym = doc.symbols[i];
-    if (!selectedSymbols.has(sym.id)) continue;
+    if (!selectedSymbols.has(sym.id) || sym.locked) continue;
     const rh = getRotateHandlePos(sym, doc.globalSymbolScale);
     if (Math.hypot(worldPt.x - rh.x, worldPt.y - rh.y) <= 9) {
       return { type: 'rotate', symbolId: sym.id };
@@ -264,7 +279,7 @@ export function hitTestSelectedHandle(
 
   for (let i = doc.conduits.length - 1; i >= 0; i--) {
     const cond = doc.conduits[i];
-    if (!selectedConduits.has(cond.id)) continue;
+    if (!selectedConduits.has(cond.id) || cond.locked) continue;
     if (Math.hypot(worldPt.x - cond.cx, worldPt.y - cond.cy) <= 9) {
       return { type: 'conduit-control', conduitId: cond.id };
     }
@@ -281,7 +296,7 @@ export function hitTestSelectedHandle(
 
   for (let i = doc.walls.length - 1; i >= 0; i--) {
     const wall = doc.walls[i];
-    if (!selectedWalls.has(wall.id)) continue;
+    if (!selectedWalls.has(wall.id) || wall.locked) continue;
     if (Math.hypot(worldPt.x - wall.x1, worldPt.y - wall.y1) <= 9) {
       return { type: 'wall-p1', wallId: wall.id };
     }
@@ -660,7 +675,7 @@ export function syncConduitsForMovedSymbols(
   };
 
   return conduits.map((c) => {
-    if (skipConduitIds.has(c.id)) return c;
+    if (skipConduitIds.has(c.id) || c.locked) return c;
     const startMatch = findEndpointSymbol(c.startSymbolId, c.x1, c.y1);
     const endMatch = findEndpointSymbol(c.endSymbolId, c.x2, c.y2);
     if (!startMatch && !endMatch) return c;
@@ -828,6 +843,7 @@ export function selectElementsInRect(
   const out: SelectionRef[] = [];
   const addRef = (ref: SelectionRef) => {
     for (const member of expandSelectionWithGroups(doc, ref)) {
+      if (isElementLocked(doc, member)) continue;
       const key = `${member.kind}:${member.id}`;
       if (!seen.has(key)) {
         seen.add(key);
@@ -838,6 +854,7 @@ export function selectElementsInRect(
 
   for (const entry of getAllLayeredItems(doc)) {
     if (!isLayeredItemVisible(entry, doc.layerVisibility)) continue;
+    if (entry.item.locked) continue;
 
     switch (entry.kind) {
       case 'symbol': {

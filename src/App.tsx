@@ -41,6 +41,7 @@ import {
   CEILING_OR_FLOOR_SYMBOLS,
   getAllLayeredItems,
   getWallOffsetForSymbol,
+  isElementLocked,
   snapPointToGrid,
   snapToNearestWall,
   syncConduitsForMovedSymbols,
@@ -332,9 +333,14 @@ function EditorWorkspace() {
 
   const deleteSelected = useCallback(() => {
     if (selectedItems.length === 0) return;
-    const toDelete = new Set(selectedItems.map((i) => `${i.kind}:${i.id}`));
+    const deletable = selectedItems.filter((ref) => !isElementLocked(doc, ref));
+    if (deletable.length === 0) {
+      showToast('Elemento(s) bloqueado(s): desbloqueie antes de excluir');
+      return;
+    }
+    const toDelete = new Set(deletable.map((i) => `${i.kind}:${i.id}`));
     const deletedSymbolIds = new Set(
-      selectedItems.filter((i) => i.kind === 'symbol').map((i) => i.id)
+      deletable.filter((i) => i.kind === 'symbol').map((i) => i.id)
     );
     commit((d) => ({
       ...d,
@@ -358,31 +364,39 @@ function EditorWorkspace() {
         }))
         .filter((g) => g.members.length > 1),
     }));
-    setSelectedItems([]);
-    showToast('Elemento(s) excluído(s)');
-  }, [selectedItems, commit, showToast]);
+    const remaining = selectedItems.filter((ref) => !toDelete.has(`${ref.kind}:${ref.id}`));
+    setSelectedItems(remaining);
+    showToast(
+      remaining.length > 0
+        ? 'Itens desbloqueados excluídos (itens bloqueados mantidos)'
+        : 'Elemento(s) excluído(s)'
+    );
+  }, [doc, selectedItems, commit, showToast]);
 
   const moveSelected = useCallback(
     (dirX: number, dirY: number, largeStep: boolean) => {
       if (selectedItems.length === 0) return;
+      const movable = selectedItems.filter((ref) => !isElementLocked(doc, ref));
+      if (movable.length === 0) return;
+
       const gridStepPx = Math.round((doc.gridStepMeters || 0.25) * PIXELS_PER_METER);
       const step = largeStep ? Math.max(15, gridStepPx) : 3;
       const dx = dirX * step;
       const dy = dirY * step;
-      const selKeys = new Set(selectedItems.map((i) => `${i.kind}:${i.id}`));
+      const selKeys = new Set(movable.map((i) => `${i.kind}:${i.id}`));
       const movedSymbolIds = new Set(
-        selectedItems.filter((i) => i.kind === 'symbol').map((i) => i.id)
+        movable.filter((i) => i.kind === 'symbol').map((i) => i.id)
       );
       const movedConduitIds = new Set(
-        selectedItems.filter((i) => i.kind === 'conduit').map((i) => i.id)
+        movable.filter((i) => i.kind === 'conduit').map((i) => i.id)
       );
 
       commit((d) => {
         const nextSymbols = d.symbols.map((s) =>
-          selKeys.has(`symbol:${s.id}`) ? { ...s, x: s.x + dx, y: s.y + dy } : s
+          selKeys.has(`symbol:${s.id}`) && !s.locked ? { ...s, x: s.x + dx, y: s.y + dy } : s
         );
         const movedConduits = d.conduits.map((c) =>
-          selKeys.has(`conduit:${c.id}`)
+          selKeys.has(`conduit:${c.id}`) && !c.locked
             ? {
                 ...c,
                 x1: c.x1 + dx,
@@ -409,10 +423,10 @@ function EditorWorkspace() {
           ),
           symbols: nextSymbols,
           texts: d.texts.map((t) =>
-            selKeys.has(`text:${t.id}`) ? { ...t, x: t.x + dx, y: t.y + dy } : t
+            selKeys.has(`text:${t.id}`) && !t.locked ? { ...t, x: t.x + dx, y: t.y + dy } : t
           ),
           walls: d.walls.map((w) =>
-            selKeys.has(`wall:${w.id}`)
+            selKeys.has(`wall:${w.id}`) && !w.locked
               ? { ...w, x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy }
               : w
           ),
@@ -420,7 +434,7 @@ function EditorWorkspace() {
         };
       });
     },
-    [selectedItems, doc.gridStepMeters, commit]
+    [doc, selectedItems, commit]
   );
 
   const rotateSelected = useCallback(
@@ -430,7 +444,7 @@ function EditorWorkspace() {
       commit((d) => ({
         ...d,
         symbols: d.symbols.map((s) =>
-          ids.has(s.id) ? { ...s, rotation: ((s.rotation || 0) + deg + 360) % 360 } : s
+          ids.has(s.id) && !s.locked ? { ...s, rotation: ((s.rotation || 0) + deg + 360) % 360 } : s
         ),
       }));
     },
@@ -444,11 +458,40 @@ function EditorWorkspace() {
       const prop = axis === 'horizontal' ? 'flipX' : 'flipY';
       commit((d) => ({
         ...d,
-        symbols: d.symbols.map((s) => (ids.has(s.id) ? { ...s, [prop]: !s[prop] } : s)),
+        symbols: d.symbols.map((s) => (ids.has(s.id) && !s.locked ? { ...s, [prop]: !s[prop] } : s)),
       }));
     },
     [selectedItems, commit]
   );
+
+  const toggleLockSelected = useCallback(() => {
+    if (selectedItems.length === 0) return;
+    const allLocked = selectedItems.every((ref) => isElementLocked(doc, ref));
+    const nextLocked = !allLocked;
+    const keys = new Set(selectedItems.map((i) => `${i.kind}:${i.id}`));
+
+    commit((d) => ({
+      ...d,
+      symbols: d.symbols.map((s) => (keys.has(`symbol:${s.id}`) ? { ...s, locked: nextLocked } : s)),
+      walls: d.walls.map((w) => (keys.has(`wall:${w.id}`) ? { ...w, locked: nextLocked } : w)),
+      conduits: d.conduits.map((c) => (keys.has(`conduit:${c.id}`) ? { ...c, locked: nextLocked } : c)),
+      texts: d.texts.map((t) => (keys.has(`text:${t.id}`) ? { ...t, locked: nextLocked } : t)),
+      images: d.images.map((img) => (keys.has(`image:${img.id}`) ? { ...img, locked: nextLocked } : img)),
+    }));
+    showToast(nextLocked ? 'Elemento(s) bloqueado(s)' : 'Elemento(s) desbloqueado(s)');
+  }, [doc, selectedItems, commit, showToast]);
+
+  const unlockAllElements = useCallback(() => {
+    commit((d) => ({
+      ...d,
+      symbols: d.symbols.map((s) => (s.locked ? { ...s, locked: false } : s)),
+      walls: d.walls.map((w) => (w.locked ? { ...w, locked: false } : w)),
+      conduits: d.conduits.map((c) => (c.locked ? { ...c, locked: false } : c)),
+      texts: d.texts.map((t) => (t.locked ? { ...t, locked: false } : t)),
+      images: d.images.map((img) => (img.locked ? { ...img, locked: false } : img)),
+    }));
+    showToast('Todos os elementos foram desbloqueados');
+  }, [commit, showToast]);
 
   const alignSelected = useCallback(
     (action: AlignAction) => {
@@ -592,6 +635,7 @@ function EditorWorkspace() {
     duplicateSelected,
     groupSelected,
     ungroupSelected,
+    toggleLockSelected,
     deleteSelected,
     moveSelected,
     rotateSelected,
@@ -744,6 +788,8 @@ function EditorWorkspace() {
           onAlignSelected={alignSelected}
           onGroup={groupSelected}
           onUngroup={ungroupSelected}
+          onToggleLockSelected={toggleLockSelected}
+          onUnlockAll={unlockAllElements}
           onChangeLayer={changeSelectedLayer}
           calibratingImageId={calibration?.imageId ?? null}
           onStartImageCalibration={startImageCalibration}
@@ -774,6 +820,9 @@ function EditorWorkspace() {
         canUngroup={doc.groups.some((g) =>
           g.members.some((m) => selectedItems.some((s) => s.id === m.id && s.kind === m.kind))
         )}
+        allSelectedLocked={
+          selectedItems.length > 0 && selectedItems.every((ref) => isElementLocked(doc, ref))
+        }
         onClose={() => setContextMenu(null)}
         onCopy={copySelected}
         onPaste={pasteClipboard}
@@ -782,6 +831,7 @@ function EditorWorkspace() {
         onFlip={flipSelected}
         onGroup={groupSelected}
         onUngroup={ungroupSelected}
+        onToggleLock={toggleLockSelected}
         onChangeLayer={changeSelectedLayer}
         onFitToScreen={fitToScreen}
         onDelete={deleteSelected}

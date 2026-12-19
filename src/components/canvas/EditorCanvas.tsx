@@ -32,6 +32,7 @@ import {
   hitTestElements,
   hitTestSelectedHandle,
   hitTestSymbolLabel,
+  isElementLocked,
   selectElementsInRect,
   snapPointToGrid,
   syncConduitsForMovedSymbols,
@@ -243,22 +244,25 @@ export function EditorCanvas({
         if (!e.shiftKey) {
           if (hit.kind === 'conduit') {
             const cond = doc.conduits.find((c) => c.id === hit.id);
-            if (cond && hitTestConduitLabel(cond, rawWorld)) {
+            if (cond && !cond.locked && hitTestConduitLabel(cond, rawWorld)) {
               nextHandle = { type: 'conduit-label', conduitId: cond.id };
             }
           } else if (hit.kind === 'symbol') {
             const sym = doc.symbols.find((s) => s.id === hit.id);
-            if (sym && hitTestSymbolLabel(sym, rawWorld, doc.globalSymbolScale)) {
+            if (sym && !sym.locked && hitTestSymbolLabel(sym, rawWorld, doc.globalSymbolScale)) {
               nextHandle = { type: 'label', symbolId: sym.id };
             }
           }
         }
 
-        it.dragHandle = nextHandle;
-        it.isDragging = true;
-        it.dragStartWorld = rawWorld;
-        it.dragSnapshot = structuredClone(doc);
-        dragSnapshotPushedRef.current = false;
+        const hasUnlocked = nextSelection.some((ref) => !isElementLocked(doc, ref));
+        if (hasUnlocked) {
+          it.dragHandle = nextHandle;
+          it.isDragging = true;
+          it.dragStartWorld = rawWorld;
+          it.dragSnapshot = structuredClone(doc);
+          dragSnapshotPushedRef.current = false;
+        }
         draw();
         return;
       }
@@ -269,11 +273,13 @@ export function EditorCanvas({
         const nextSelection = expandSelectionWithGroups(doc, ref);
         it.selectedItems = nextSelection;
         setSelectedItems(nextSelection);
-        it.dragHandle = { type: 'label', symbolId: labelSym.id };
-        it.isDragging = true;
-        it.dragStartWorld = rawWorld;
-        it.dragSnapshot = structuredClone(doc);
-        dragSnapshotPushedRef.current = false;
+        if (!labelSym.locked) {
+          it.dragHandle = { type: 'label', symbolId: labelSym.id };
+          it.isDragging = true;
+          it.dragStartWorld = rawWorld;
+          it.dragSnapshot = structuredClone(doc);
+          dragSnapshotPushedRef.current = false;
+        }
         draw();
         return;
       }
@@ -284,11 +290,13 @@ export function EditorCanvas({
         const nextSelection = expandSelectionWithGroups(doc, ref);
         it.selectedItems = nextSelection;
         setSelectedItems(nextSelection);
-        it.dragHandle = { type: 'conduit-label', conduitId: labelCond.id };
-        it.isDragging = true;
-        it.dragStartWorld = rawWorld;
-        it.dragSnapshot = structuredClone(doc);
-        dragSnapshotPushedRef.current = false;
+        if (!labelCond.locked) {
+          it.dragHandle = { type: 'conduit-label', conduitId: labelCond.id };
+          it.isDragging = true;
+          it.dragStartWorld = rawWorld;
+          it.dragSnapshot = structuredClone(doc);
+          dragSnapshotPushedRef.current = false;
+        }
         draw();
         return;
       }
@@ -433,7 +441,7 @@ export function EditorCanvas({
 
       if (handle.type === 'rotate') {
         const origSym = orig.symbols.find((s) => s.id === handle.symbolId);
-        if (!origSym) return;
+        if (!origSym || origSym.locked) return;
         const rawDeg = (Math.atan2(rawWorld.x - origSym.x, -(rawWorld.y - origSym.y)) * 180) / Math.PI;
         const normalized = ((rawDeg % 360) + 360) % 360;
         const rotation =
@@ -449,7 +457,7 @@ export function EditorCanvas({
 
       if (handle.type === 'label') {
         const origSym = orig.symbols.find((s) => s.id === handle.symbolId);
-        if (!origSym) return;
+        if (!origSym || origSym.locked) return;
         replaceNoHistory((d) => ({
           ...d,
           symbols: d.symbols.map((s) =>
@@ -467,7 +475,7 @@ export function EditorCanvas({
 
       if (handle.type === 'conduit-label') {
         const origCond = orig.conduits.find((c) => c.id === handle.conduitId);
-        if (!origCond) return;
+        if (!origCond || origCond.locked) return;
         replaceNoHistory((d) => ({
           ...d,
           conduits: d.conduits.map((c) =>
@@ -485,7 +493,7 @@ export function EditorCanvas({
 
       if (handle.type === 'conduit-control') {
         const origCond = orig.conduits.find((c) => c.id === handle.conduitId);
-        if (!origCond) return;
+        if (!origCond || origCond.locked) return;
         replaceNoHistory((d) => ({
           ...d,
           conduits: d.conduits.map((c) =>
@@ -499,6 +507,7 @@ export function EditorCanvas({
 
       if (handle.type === 'conduit-p1' || handle.type === 'conduit-p2') {
         const origCond = orig.conduits.find((c) => c.id === handle.conduitId);
+        if (!origCond || origCond.locked) return;
         const snapSym = findNearestElectricalSymbol(doc.symbols, rawWorld);
         it.snapTarget = snapSym ? { x: snapSym.x, y: snapSym.y } : null;
 
@@ -530,6 +539,7 @@ export function EditorCanvas({
 
       if (handle.type === 'wall-p1' || handle.type === 'wall-p2') {
         const origWall = orig.walls.find((w) => w.id === handle.wallId);
+        if (!origWall || origWall.locked) return;
         const anchor =
           origWall && e.shiftKey
             ? handle.type === 'wall-p1'
@@ -550,18 +560,21 @@ export function EditorCanvas({
         return;
       }
 
-      const selKeys = new Set(it.selectedItems.map((i) => `${i.kind}:${i.id}`));
+      const unlockedSelection = it.selectedItems.filter((ref) => !isElementLocked(orig, ref));
+      if (unlockedSelection.length === 0) return;
+
+      const selKeys = new Set(unlockedSelection.map((i) => `${i.kind}:${i.id}`));
       const movedSymbolIds = new Set(
-        it.selectedItems.filter((i) => i.kind === 'symbol').map((i) => i.id)
+        unlockedSelection.filter((i) => i.kind === 'symbol').map((i) => i.id)
       );
       const movedConduitIds = new Set(
-        it.selectedItems.filter((i) => i.kind === 'conduit').map((i) => i.id)
+        unlockedSelection.filter((i) => i.kind === 'conduit').map((i) => i.id)
       );
 
       let effDx = dx;
       let effDy = dy;
       if (doc.snapEnabled && !e.altKey) {
-        const guided = computeSmartGuides(orig, it.selectedItems, dx, dy, 6);
+        const guided = computeSmartGuides(orig, unlockedSelection, dx, dy, 6);
         effDx = guided.dx;
         effDy = guided.dy;
         it.smartGuides = guided.guides;
@@ -571,13 +584,13 @@ export function EditorCanvas({
 
       replaceNoHistory((d) => {
         const nextSymbols = d.symbols.map((s) => {
-          if (!selKeys.has(`symbol:${s.id}`)) return s;
+          if (!selKeys.has(`symbol:${s.id}`) || s.locked) return s;
           const o = orig.symbols.find((x) => x.id === s.id);
           return o ? { ...s, x: o.x + effDx, y: o.y + effDy } : s;
         });
 
         const baseConduits = orig.conduits.map((o) => {
-          if (!selKeys.has(`conduit:${o.id}`)) return o;
+          if (!selKeys.has(`conduit:${o.id}`) || o.locked) return o;
           return {
             ...o,
             x1: o.x1 + effDx,
@@ -606,12 +619,12 @@ export function EditorCanvas({
           }),
           symbols: nextSymbols,
           texts: d.texts.map((t) => {
-            if (!selKeys.has(`text:${t.id}`)) return t;
+            if (!selKeys.has(`text:${t.id}`) || t.locked) return t;
             const o = orig.texts.find((x) => x.id === t.id);
             return o ? { ...t, x: o.x + effDx, y: o.y + effDy } : t;
           }),
           walls: d.walls.map((w) => {
-            if (!selKeys.has(`wall:${w.id}`)) return w;
+            if (!selKeys.has(`wall:${w.id}`) || w.locked) return w;
             const o = orig.walls.find((x) => x.id === w.id);
             return o
               ? { ...w, x1: o.x1 + effDx, y1: o.y1 + effDy, x2: o.x2 + effDx, y2: o.y2 + effDy }

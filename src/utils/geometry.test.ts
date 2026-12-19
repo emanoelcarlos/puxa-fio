@@ -387,4 +387,74 @@ describe('geometry utilities', () => {
     expect(hiddenWalls).not.toContainEqual({ id: 'c_in', kind: 'conduit' });
     expect(hiddenWalls).toContainEqual({ id: 's_in', kind: 'symbol' });
   });
+
+  it('excludes locked elements from marquee selection and handle hit-testing', () => {
+    const lockedSym = normalizeSymbol({
+      id: 's_locked',
+      type: 'light_ceiling',
+      x: 140,
+      y: 140,
+      locked: true,
+    });
+    const freeSym = normalizeSymbol({
+      id: 's_free',
+      type: 'outlet_low',
+      x: 180,
+      y: 140,
+      locked: false,
+    });
+    const lockedWall = normalizeWall({
+      id: 'w_locked',
+      x1: 120,
+      y1: 120,
+      x2: 200,
+      y2: 120,
+      locked: true,
+    });
+    const lockedConduit = normalizeConduit({
+      id: 'c_locked',
+      x1: 120,
+      y1: 160,
+      x2: 200,
+      y2: 160,
+      cx: 160,
+      cy: 150,
+      locked: true,
+    });
+    const lockedText = normalizeText({
+      id: 't_locked',
+      x: 160,
+      y: 180,
+      label: 'SALA',
+      locked: true,
+    });
+
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      symbols: [lockedSym, freeSym],
+      walls: [lockedWall],
+      conduits: [lockedConduit],
+      texts: [lockedText],
+    };
+
+    const marquee = selectElementsInRect(doc, { x: 100, y: 100 }, { x: 220, y: 200 });
+    expect(marquee).toEqual([{ id: 's_free', kind: 'symbol' }]);
+
+    const rh = getRotateHandlePos(lockedSym, doc.globalSymbolScale);
+    expect(
+      hitTestSelectedHandle(
+        doc,
+        [
+          { id: 's_locked', kind: 'symbol' },
+          { id: 'w_locked', kind: 'wall' },
+          { id: 'c_locked', kind: 'conduit' },
+        ],
+        rh
+      )
+    ).toBeNull();
+    expect(hitTestSelectedHandle(doc, [{ id: 'w_locked', kind: 'wall' }], { x: 120, y: 120 })).toBeNull();
+    expect(
+      hitTestSelectedHandle(doc, [{ id: 'c_locked', kind: 'conduit' }], { x: 160, y: 150 })
+    ).toBeNull();
+  });
 });

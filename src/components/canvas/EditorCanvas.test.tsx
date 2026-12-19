@@ -175,4 +175,89 @@ describe('EditorCanvas marquee selection', () => {
     expect(secondSelection).toContainEqual({ id: 's1', kind: 'symbol' });
     expect(secondSelection).toContainEqual({ id: 's3', kind: 'symbol' });
   });
+
+  it('prevents locked elements from being marquee-selected or dragged on the canvas', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      symbols: [
+        normalizeSymbol({ id: 's_locked', type: 'light_ceiling', x: 150, y: 150, locked: true }),
+        normalizeSymbol({ id: 's_free', type: 'outlet_low', x: 210, y: 150, locked: false }),
+      ],
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
+
+    const canvasRef: { current: HTMLCanvasElement | null } = { current: null };
+    const viewRef: { current: ViewportState } = { current: { scale: 1, offsetX: 0, offsetY: 0 } };
+    const interactRef = createInteractRef();
+    const setSelectedItems = vi.fn();
+
+    const { container } = render(
+      <ProjectProvider>
+        <EditorCanvas
+          canvasRef={canvasRef}
+          viewRef={viewRef}
+          interactRef={interactRef}
+          tool="select"
+          setTool={vi.fn()}
+          selectedItems={[]}
+          setSelectedItems={setSelectedItems}
+          zoomInput="100%"
+          setZoomInput={vi.fn()}
+          setZoomLevel={vi.fn()}
+          fitToScreen={vi.fn()}
+          screenToWorld={(sx, sy) => ({ x: sx, y: sy })}
+          addSymbolAt={vi.fn()}
+          handleImageFile={vi.fn()}
+          onOpenContextMenu={vi.fn()}
+          onCloseContextMenu={vi.fn()}
+          draw={vi.fn()}
+          leftHiddenDesktop={false}
+          rightHiddenDesktop={false}
+          calibration={null}
+          onUpdateCalibration={vi.fn()}
+          onApplyCalibration={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+
+    const dispatchPointer = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      init: MouseEventInit & { pointerId?: number }
+    ) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(ev, 'pointerId', { value: init.pointerId ?? 1 });
+      Object.defineProperty(ev, 'pointerType', { value: 'mouse' });
+      fireEvent(canvas, ev);
+    };
+
+    // Marquee over both s_locked and s_free selects ONLY s_free
+    dispatchPointer('pointerdown', { clientX: 100, clientY: 100, button: 0, pointerId: 1 });
+    dispatchPointer('pointermove', { clientX: 250, clientY: 200, pointerId: 1 });
+    dispatchPointer('pointerup', { clientX: 250, clientY: 200, button: 0, pointerId: 1 });
+    expect(setSelectedItems.mock.calls.at(-1)?.[0]).toEqual([{ id: 's_free', kind: 'symbol' }]);
+
+    // Clicking and dragging s_locked selects it (to allow unlocking) but does NOT drag or move it
+    dispatchPointer('pointerdown', { clientX: 150, clientY: 150, button: 0, pointerId: 2 });
+    expect(interactRef.current.isDragging).toBe(false);
+    dispatchPointer('pointermove', { clientX: 250, clientY: 250, pointerId: 2 });
+    dispatchPointer('pointerup', { clientX: 250, clientY: 250, button: 0, pointerId: 2 });
+
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const savedLocked = stored.symbols.find((s: { id: string }) => s.id === 's_locked');
+    expect(savedLocked.x).toBe(150);
+    expect(savedLocked.y).toBe(150);
+  });
 });

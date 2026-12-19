@@ -10,6 +10,7 @@ interface UseEditorShortcutsOptions {
   duplicateSelected: () => void;
   groupSelected: () => void;
   ungroupSelected: () => void;
+  toggleLockSelected?: () => void;
   deleteSelected: () => void;
   moveSelected: (dx: number, dy: number, largeStep: boolean) => void;
   rotateSelected: (deg: number) => void;
@@ -28,6 +29,7 @@ export function useEditorShortcuts({
   duplicateSelected,
   groupSelected,
   ungroupSelected,
+  toggleLockSelected,
   deleteSelected,
   moveSelected,
   rotateSelected,
@@ -71,6 +73,9 @@ export function useEditorShortcuts({
           e.preventDefault();
           if (e.shiftKey) ungroupSelected();
           else groupSelected();
+        } else if (key === 'l' && toggleLockSelected && interactRef.current.selectedItems.length > 0) {
+          e.preventDefault();
+          toggleLockSelected();
         }
         return;
       }
@@ -140,6 +145,7 @@ export function useEditorShortcuts({
     duplicateSelected,
     groupSelected,
     ungroupSelected,
+    toggleLockSelected,
     deleteSelected,
     moveSelected,
     rotateSelected,
