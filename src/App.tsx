@@ -9,7 +9,7 @@ import { RightSidebar } from './components/layout/RightSidebar';
 import { AboutModal } from './components/modals/AboutModal';
 import { ExportModal } from './components/modals/ExportModal';
 import { SettingsModal } from './components/modals/SettingsModal';
-import { EMPTY_PROJECT_STATE } from './constants/editor';
+import { EMPTY_PROJECT_STATE, PIXELS_PER_METER } from './constants/editor';
 import { createDefaultExampleProject } from './constants/exampleProject';
 import { SYMBOL_CATALOG } from './constants/symbolCatalog';
 import { ProjectProvider, useProject } from './context/ProjectContext';
@@ -288,6 +288,49 @@ function EditorWorkspace() {
     showToast('Elemento(s) excluído(s)');
   }, [selectedItems, commit, showToast]);
 
+  const moveSelected = useCallback(
+    (dirX: number, dirY: number, largeStep: boolean) => {
+      if (selectedItems.length === 0) return;
+      const gridStepPx = Math.round((doc.gridStepMeters || 0.25) * PIXELS_PER_METER);
+      const step = largeStep ? Math.max(15, gridStepPx) : 3;
+      const dx = dirX * step;
+      const dy = dirY * step;
+      const selKeys = new Set(selectedItems.map((i) => `${i.kind}:${i.id}`));
+
+      commit((d) => ({
+        ...d,
+        images: d.images.map((img) =>
+          selKeys.has(`image:${img.id}`) && !img.locked ? { ...img, x: img.x + dx, y: img.y + dy } : img
+        ),
+        symbols: d.symbols.map((s) =>
+          selKeys.has(`symbol:${s.id}`) ? { ...s, x: s.x + dx, y: s.y + dy } : s
+        ),
+        texts: d.texts.map((t) =>
+          selKeys.has(`text:${t.id}`) ? { ...t, x: t.x + dx, y: t.y + dy } : t
+        ),
+        walls: d.walls.map((w) =>
+          selKeys.has(`wall:${w.id}`)
+            ? { ...w, x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy }
+            : w
+        ),
+        conduits: d.conduits.map((c) =>
+          selKeys.has(`conduit:${c.id}`)
+            ? {
+                ...c,
+                x1: c.x1 + dx,
+                y1: c.y1 + dy,
+                x2: c.x2 + dx,
+                y2: c.y2 + dy,
+                cx: c.cx + dx,
+                cy: c.cy + dy,
+              }
+            : c
+        ),
+      }));
+    },
+    [selectedItems, doc.gridStepMeters, commit]
+  );
+
   const rotateSelected = useCallback(
     (deg: number) => {
       if (selectedItems.length === 0) return;
@@ -398,6 +441,7 @@ function EditorWorkspace() {
     groupSelected,
     ungroupSelected,
     deleteSelected,
+    moveSelected,
     rotateSelected,
     flipSelected,
     setTool,

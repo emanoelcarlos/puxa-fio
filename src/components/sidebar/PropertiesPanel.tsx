@@ -117,6 +117,12 @@ export function PropertiesPanel({
           </p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
+              Setas
+            </kbd>{' '}
+            Mover seleção (+ Shift)
+          </p>
+          <p>
+            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
               G / H / V
             </kbd>{' '}
             Girar 45° / Espelhar H / V

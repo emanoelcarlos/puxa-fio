@@ -43,6 +43,7 @@ describe('useEditorShortcuts', () => {
     const groupSelected = vi.fn();
     const ungroupSelected = vi.fn();
     const deleteSelected = vi.fn();
+    const moveSelected = vi.fn();
     const onEscape = vi.fn();
 
     renderHook(() =>
@@ -53,6 +54,7 @@ describe('useEditorShortcuts', () => {
         groupSelected,
         ungroupSelected,
         deleteSelected,
+        moveSelected,
         rotateSelected,
         flipSelected,
         setTool,
@@ -108,6 +110,7 @@ describe('useEditorShortcuts', () => {
   it('ignores single-key tool shortcuts when Ctrl/Cmd/Alt is pressed and still handles Escape inside inputs', () => {
     const interactRef = createInteractRef();
     const setTool = vi.fn();
+    const moveSelected = vi.fn();
     const onTriggerImage = vi.fn();
     const onEscape = vi.fn();
 
@@ -119,6 +122,7 @@ describe('useEditorShortcuts', () => {
         groupSelected: vi.fn(),
         ungroupSelected: vi.fn(),
         deleteSelected: vi.fn(),
+        moveSelected,
         rotateSelected: vi.fn(),
         flipSelected: vi.fn(),
         setTool,
@@ -144,5 +148,42 @@ describe('useEditorShortcuts', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(onEscape).toHaveBeenCalledTimes(1);
     document.body.removeChild(input);
+  });
+
+  it('nudges selected elements with arrow keys and Shift+arrow', () => {
+    const interactRef = createInteractRef();
+    const moveSelected = vi.fn();
+
+    renderHook(() =>
+      useEditorShortcuts({
+        interactRef,
+        undo: vi.fn(),
+        redo: vi.fn(),
+        groupSelected: vi.fn(),
+        ungroupSelected: vi.fn(),
+        deleteSelected: vi.fn(),
+        moveSelected,
+        rotateSelected: vi.fn(),
+        flipSelected: vi.fn(),
+        setTool: vi.fn(),
+        onTriggerImage: vi.fn(),
+        onEscape: vi.fn(),
+      })
+    );
+
+    // No selection: arrow keys should not trigger moveSelected
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(moveSelected).not.toHaveBeenCalled();
+
+    interactRef.current.selectedItems = [{ id: 's1', kind: 'symbol' }];
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true }));
+
+    expect(moveSelected).toHaveBeenNthCalledWith(1, 0, -1, false);
+    expect(moveSelected).toHaveBeenNthCalledWith(2, 0, 1, true);
+    expect(moveSelected).toHaveBeenNthCalledWith(3, -1, 0, false);
+    expect(moveSelected).toHaveBeenNthCalledWith(4, 1, 0, true);
   });
 });

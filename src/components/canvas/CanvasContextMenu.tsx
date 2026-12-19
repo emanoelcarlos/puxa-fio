@@ -39,18 +39,18 @@ export function CanvasContextMenu({
   };
 
   const itemClass =
-    'w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent transition';
+    'flex items-center justify-between w-full px-3 py-1.5 text-left cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent transition';
 
   return (
     <div
       style={{ left: position.x, top: position.y }}
-      className="fixed z-50 min-w-[205px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 text-xs"
+      className="fixed z-50 w-48 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 text-xs"
     >
       <button
         type="button"
         disabled={!hasSelectedSymbols}
         onClick={() => run(() => onRotate(45))}
-        className={`${itemClass} flex justify-between`}
+        className={itemClass}
       >
         <span>Girar 45°</span>
         <span className="font-mono text-slate-400">G</span>
@@ -59,7 +59,7 @@ export function CanvasContextMenu({
         type="button"
         disabled={!hasSelectedSymbols}
         onClick={() => run(() => onFlip('horizontal'))}
-        className={`${itemClass} flex justify-between`}
+        className={itemClass}
       >
         <span>Espelhar Horizontal</span>
         <span className="font-mono text-slate-400">H</span>
@@ -68,7 +68,7 @@ export function CanvasContextMenu({
         type="button"
         disabled={!hasSelectedSymbols}
         onClick={() => run(() => onFlip('vertical'))}
-        className={`${itemClass} flex justify-between`}
+        className={itemClass}
       >
         <span>Espelhar Vertical</span>
         <span className="font-mono text-slate-400">V</span>
@@ -122,7 +122,7 @@ export function CanvasContextMenu({
         type="button"
         disabled={!hasSelection}
         onClick={() => run(onDelete)}
-        className="w-full px-3 py-1.5 text-left text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent transition"
+        className="flex items-center justify-between w-full px-3 py-1.5 text-left cursor-pointer text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent transition"
       >
         Excluir Selecionados
       </button>

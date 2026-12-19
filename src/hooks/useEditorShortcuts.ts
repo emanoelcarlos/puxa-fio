@@ -8,6 +8,7 @@ interface UseEditorShortcutsOptions {
   groupSelected: () => void;
   ungroupSelected: () => void;
   deleteSelected: () => void;
+  moveSelected: (dx: number, dy: number, largeStep: boolean) => void;
   rotateSelected: (deg: number) => void;
   flipSelected: (axis: FlipAxis) => void;
   setTool: (tool: EditorTool) => void;
@@ -22,6 +23,7 @@ export function useEditorShortcuts({
   groupSelected,
   ungroupSelected,
   deleteSelected,
+  moveSelected,
   rotateSelected,
   flipSelected,
   setTool,
@@ -64,6 +66,17 @@ export function useEditorShortcuts({
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         deleteSelected();
+      } else if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
+        if (interactRef.current.selectedItems.length === 0) return;
+        e.preventDefault();
+        const dx = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        const dy = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+        moveSelected(dx, dy, e.shiftKey);
       } else if (key === 's') {
         setTool('select');
       } else if (key === 'm') {
@@ -108,6 +121,7 @@ export function useEditorShortcuts({
     groupSelected,
     ungroupSelected,
     deleteSelected,
+    moveSelected,
     rotateSelected,
     flipSelected,
     setTool,
