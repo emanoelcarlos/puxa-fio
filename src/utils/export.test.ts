@@ -1,12 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_PROJECT_STATE } from '../constants/editor';
 import { createDefaultExampleProject } from '../constants/exampleProject';
-import { computeBomFooterLayout } from './export';
+import {
+  buildProjectSvgMarkup,
+  computeBomFooterLayout,
+  drawBrandWatermarkBadge,
+} from './export';
 import { computeScheduleAndBom } from './schedule';
 
 const approxMeasure = (value: string) => value.length * 7.2;
 
-describe('computeBomFooterLayout', () => {
+describe('export utilities', () => {
   it('distributes room blocks across multiple balanced columns on desktop widths', () => {
     const doc = createDefaultExampleProject();
     const schedule = computeScheduleAndBom(doc);
@@ -47,5 +51,43 @@ describe('computeBomFooterLayout', () => {
     const blockTypes = layout.columns.flatMap((col) => col.blocks.map((b) => b.type));
     expect(blockTypes).toContain('circuits');
     expect(blockTypes).toContain('empty-bom');
+  });
+
+  it('draws the PuxaFio logo badge on canvas exports and embeds it in SVG exports', () => {
+    const fillText = vi.fn();
+    const mockCtx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      beginPath: vi.fn(),
+      rect: vi.fn(),
+      roundRect: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      bezierCurveTo: vi.fn(),
+      arc: vi.fn(),
+      fillText,
+      measureText: (t: string) => ({ width: t.length * 8 }),
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      textAlign: 'left',
+    } as unknown as CanvasRenderingContext2D;
+
+    drawBrandWatermarkBadge(mockCtx, 800, 600, false, true);
+    expect(fillText).toHaveBeenCalledWith('Puxa', expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith('Fio', expect.any(Number), expect.any(Number));
+
+    const doc = createDefaultExampleProject();
+    const svg = buildProjectSvgMarkup(doc, { scale: 1, offsetX: 0, offsetY: 0 }, 1000, 700);
+    expect(svg).toContain('id="puxafio-brand-badge"');
+    expect(svg).toContain('Puxa<tspan fill="#EA580C">Fio</tspan>');
+    expect(svg).toContain('fill="#1E293B"');
   });
 });

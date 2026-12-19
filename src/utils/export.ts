@@ -24,7 +24,120 @@ export function downloadBlob(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-interface ExportPngOptions {
+export function drawBrandLogoOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number
+): void {
+  const scale = size / 48;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Rounded badge background
+  ctx.fillStyle = '#1E293B';
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(2, 2, 44, 44, 10);
+  } else {
+    ctx.rect(2, 2, 44, 44);
+  }
+  ctx.fill();
+
+  // Orange P-shaped wire path
+  ctx.strokeStyle = '#EA580C';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(16, 35);
+  ctx.lineTo(16, 18);
+  ctx.bezierCurveTo(16, 14.6863, 18.6863, 12, 22, 12);
+  ctx.lineTo(29, 12);
+  ctx.bezierCurveTo(32.3137, 12, 35, 14.6863, 35, 18);
+  ctx.bezierCurveTo(35, 21.3137, 32.3137, 24, 29, 24);
+  ctx.lineTo(21, 24);
+  ctx.stroke();
+
+  // White terminal node
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(16, 35, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+export function drawBrandWatermarkBadge(
+  ctx: CanvasRenderingContext2D,
+  rightX: number,
+  bottomY: number,
+  isDark: boolean,
+  withBorder = true
+): void {
+  const logoSize = 20;
+  const padX = 10;
+  const padY = 6;
+  const gap = 7;
+
+  ctx.save();
+  ctx.font = '700 13px "Space Grotesk", Inter, system-ui, sans-serif';
+  const puxaW = ctx.measureText('Puxa').width;
+  const fioW = ctx.measureText('Fio').width;
+  const badgeW = padX * 2 + logoSize + gap + puxaW + fioW;
+  const badgeH = logoSize + padY * 2;
+  const bx = rightX - badgeW;
+  const by = bottomY - badgeH;
+
+  if (withBorder) {
+    ctx.fillStyle = isDark ? '#0f172a' : '#ffffff';
+    ctx.strokeStyle = isDark ? '#334155' : '#cbd5e1';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(bx, by, badgeW, badgeH, 8);
+    } else {
+      ctx.rect(bx, by, badgeW, badgeH);
+    }
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  drawBrandLogoOnCanvas(ctx, bx + padX, by + padY, logoSize);
+
+  const textY = by + padY + logoSize * 0.74;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
+  ctx.fillText('Puxa', bx + padX + logoSize + gap, textY);
+  ctx.fillStyle = '#EA580C';
+  ctx.fillText('Fio', bx + padX + logoSize + gap + puxaW, textY);
+  ctx.restore();
+}
+
+function buildBrandedPlanCanvas(
+  sourceCanvas: HTMLCanvasElement,
+  isDark: boolean
+): HTMLCanvasElement {
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const logicalW = Math.max(1, sourceCanvas.width / dpr);
+  const logicalH = Math.max(1, sourceCanvas.height / dpr);
+
+  const out = document.createElement('canvas');
+  out.width = sourceCanvas.width;
+  out.height = sourceCanvas.height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return sourceCanvas;
+
+  ctx.drawImage(sourceCanvas, 0, 0);
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  drawBrandWatermarkBadge(ctx, logicalW - 14, logicalH - 14, isDark, true);
+  ctx.restore();
+  return out;
+}
+
+export interface ExportPngOptions {
   doc?: ProjectDocument;
   includeBom?: boolean;
   bomByRoom?: boolean;
@@ -213,7 +326,8 @@ export function computeBomFooterLayout(
   const stackedHeader = logicalWidth < 780;
   const headerBarH = stackedHeader ? 74 : 58;
   const bodyH = Math.max(...columns.map((c) => c.height));
-  const footerH = pad + headerBarH + 22 + bodyH + pad;
+  const brandStripH = 38;
+  const footerH = pad + headerBarH + 22 + bodyH + brandStripH + pad;
 
   return {
     pad,
@@ -336,7 +450,7 @@ function buildBomCanvas(
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(cx - colGap / 2, colsTop - 4);
-      ctx.lineTo(cx - colGap / 2, fy + layout.footerH - pad);
+      ctx.lineTo(cx - colGap / 2, fy + layout.footerH - pad - 38);
       ctx.stroke();
     }
 
@@ -414,7 +528,33 @@ function buildBomCanvas(
     }
   });
 
+  // Footer signature strip with PuxaFio brand logo
+  const brandDividerY = fy + layout.footerH - pad - 34;
+  ctx.strokeStyle = dividerCol;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, brandDividerY);
+  ctx.lineTo(totalW - pad, brandDividerY);
+  ctx.stroke();
+
+  ctx.fillStyle = textMuted;
+  ctx.font = '500 11px "JetBrains Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('Planta Elétrica Predial NBR 5410 / 5444', pad, brandDividerY + 23);
+
+  drawBrandWatermarkBadge(ctx, totalW - pad, fy + layout.footerH - pad + 4, isDark, false);
+
   return out;
+}
+
+export function buildExportPngCanvas(
+  canvas: HTMLCanvasElement,
+  options?: ExportPngOptions
+): HTMLCanvasElement {
+  if (options?.includeBom && options.doc) {
+    return buildBomCanvas(canvas, options.doc, Boolean(options.bomByRoom), Boolean(options.isDark));
+  }
+  return buildBrandedPlanCanvas(canvas, Boolean(options?.isDark));
 }
 
 export function exportCanvasPng(
@@ -422,10 +562,7 @@ export function exportCanvasPng(
   onDone: () => void,
   options?: ExportPngOptions
 ): void {
-  const targetCanvas =
-    options?.includeBom && options.doc
-      ? buildBomCanvas(canvas, options.doc, Boolean(options.bomByRoom), Boolean(options.isDark))
-      : canvas;
+  const targetCanvas = buildExportPngCanvas(canvas, options);
 
   targetCanvas.toBlob((blob) => {
     if (blob) downloadBlob(blob, 'planta-eletrica.png');
@@ -433,12 +570,12 @@ export function exportCanvasPng(
   });
 }
 
-export function exportProjectSvg(
+export function buildProjectSvgMarkup(
   doc: ProjectDocument,
   view: ViewportState,
   width: number,
   height: number
-): void {
+): string {
   const w = width || 1000;
   const h = height || 700;
 
@@ -474,10 +611,38 @@ export function exportProjectSvg(
     );
   }
 
-  lines.push('</g></svg>');
+  lines.push('</g>');
 
+  // PuxaFio vector brand badge in bottom-right corner
+  const badgeW = 104;
+  const badgeH = 30;
+  const bx = Math.max(12, w - badgeW - 14);
+  const by = Math.max(12, h - badgeH - 14);
+  lines.push(
+    `<g id="puxafio-brand-badge" transform="translate(${bx},${by})">`,
+    `<rect x="0" y="0" width="${badgeW}" height="${badgeH}" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>`,
+    `<g transform="translate(8,5) scale(0.4167)">`,
+    `<rect x="2" y="2" width="44" height="44" rx="10" fill="#1E293B"/>`,
+    `<path d="M16 35V18C16 14.6863 18.6863 12 22 12H29C32.3137 12 35 14.6863 35 18C35 21.3137 32.3137 24 29 24H21" fill="none" stroke="#EA580C" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<circle cx="16" cy="35" r="3" fill="#FFFFFF"/>`,
+    `</g>`,
+    `<text x="34" y="20" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Puxa<tspan fill="#EA580C">Fio</tspan></text>`,
+    `</g>`,
+    '</svg>'
+  );
+
+  return lines.join('');
+}
+
+export function exportProjectSvg(
+  doc: ProjectDocument,
+  view: ViewportState,
+  width: number,
+  height: number
+): void {
+  const svg = buildProjectSvgMarkup(doc, view, width, height);
   downloadBlob(
-    new Blob([lines.join('')], { type: 'image/svg+xml;charset=utf-8' }),
+    new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
     'planta-eletrica.svg'
   );
 }
