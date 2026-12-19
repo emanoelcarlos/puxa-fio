@@ -116,6 +116,10 @@ export function normalizeSymbol(raw: RawSymbolInput): SymbolItem {
     normalized.widthMeters = 1.2;
   }
 
+  if (type === 'door' && !normalized.widthMeters) {
+    normalized.widthMeters = 0.8;
+  }
+
   if (type === 'internet_point' && typeof normalized.customTag !== 'string') {
     normalized.customTag = 'LOG';
   }

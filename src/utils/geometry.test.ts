@@ -60,8 +60,9 @@ describe('geometry utilities', () => {
     expect(getSymbolLabelText(door)).toBe('');
   });
 
-  it('creates wall cuts for aligned windows and doors', () => {
+  it('creates wall cuts for windows and keeps doors open at any rotation angle without cutting adjacent corner walls', () => {
     const wall = normalizeWall({ id: 'w1', x1: 0, y1: 0, x2: 300, y2: 0 });
+    const cornerWall = normalizeWall({ id: 'w2', x1: 140, y1: 0, x2: 140, y2: 200 });
     const win = normalizeSymbol({
       type: 'window',
       x: 150,
@@ -72,6 +73,18 @@ describe('geometry utilities', () => {
 
     const cuts = getWallDoorCuts(wall, [win], 0.7);
     expect(cuts).toEqual([[150 - PIXELS_PER_METER / 2, 150 + PIXELS_PER_METER / 2]]);
+
+    // Door at 45°, 90°, 135°, 270° must still keep the wall open matching its width in meters
+    const leafPx = 0.9 * PIXELS_PER_METER;
+    for (const rot of [0, 45, 90, 135, 180, 270, 315]) {
+      const door = normalizeSymbol({ type: 'door', x: 150, y: 0, rotation: rot, widthMeters: 0.9 });
+      const doorCuts = getWallDoorCuts(wall, [door], 0.7, [wall, cornerWall]);
+      expect(doorCuts).toHaveLength(1);
+      expect(doorCuts[0][1] - doorCuts[0][0]).toBeCloseTo(leafPx, 5);
+
+      // Adjacent vertical corner wall 10px away must not be cut
+      expect(getWallDoorCuts(cornerWall, [door], 0.7, [wall, cornerWall])).toEqual([]);
+    }
   });
 
   it('orders layered items by zIndex and hit-tests topmost elements first', () => {

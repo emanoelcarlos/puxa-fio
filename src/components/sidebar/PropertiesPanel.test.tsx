@@ -120,4 +120,31 @@ describe('PropertiesPanel', () => {
     await user.click(screen.getByTitle('Excluir (Del)'));
     expect(onDeleteSelected).toHaveBeenCalledTimes(1);
   });
+
+  it('edits door width in centimeters via input and preset buttons', async () => {
+    const user = userEvent.setup();
+    const door = normalizeSymbol({ id: 'd1', type: 'door', x: 100, y: 100, widthMeters: 0.8 });
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE, symbols: [door] }));
+
+    render(
+      <ProjectProvider>
+        <PropertiesPanel
+          selectedItems={[{ id: 'd1', kind: 'symbol' }]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    const input = screen.getByLabelText('Largura da Porta (cm)') as HTMLInputElement;
+    expect(input.value).toBe('80');
+
+    await user.click(screen.getByRole('button', { name: '90 cm' }));
+    expect(input.value).toBe('90');
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').symbols[0].widthMeters).toBe(0.9);
+  });
 });

@@ -92,6 +92,7 @@ function drawImageItem(
 function drawWallItem(
   ctx: CanvasRenderingContext2D,
   item: WallItem,
+  allWalls: WallItem[],
   symbols: SymbolItem[],
   globalSymbolScale: number,
   selected: boolean,
@@ -104,7 +105,7 @@ function drawWallItem(
 
   const ux = dx / len;
   const uy = dy / len;
-  const cuts = getWallDoorCuts(item, symbols, globalSymbolScale);
+  const cuts = getWallDoorCuts(item, symbols, globalSymbolScale, allWalls);
 
   ctx.save();
   ctx.strokeStyle = selected ? '#EA580C' : item.color || (isDark ? '#e2e8f0' : '#0f172a');
@@ -515,7 +516,7 @@ export function renderScene(
         drawImageItem(ctx, entry.item, selected, imageCache, onImageLoaded);
         break;
       case 'wall':
-        drawWallItem(ctx, entry.item, doc.symbols, doc.globalSymbolScale, selected, isDark);
+        drawWallItem(ctx, entry.item, doc.walls, doc.symbols, doc.globalSymbolScale, selected, isDark);
         break;
       case 'conduit':
         drawConduitItem(ctx, entry.item, selected, isDark);

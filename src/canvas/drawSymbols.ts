@@ -122,7 +122,7 @@ export function drawSymbolShape(
 
   switch (item.type) {
     case 'door': {
-      const r = 42;
+      const r = (Math.max(0.3, item.widthMeters || 0.8) * PIXELS_PER_METER) / scale;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(0, 0);

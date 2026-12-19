@@ -266,6 +266,56 @@ export function PropertiesPanel({
 
           return (
             <div className="space-y-2.5">
+              {sym.type === 'door' &&
+                (() => {
+                  const widthCm = Math.round((sym.widthMeters || 0.8) * 100);
+                  const presets = [60, 70, 80, 90];
+                  return (
+                    <div className="space-y-1.5">
+                      <label htmlFor="door-width-cm" className="block text-[11px] text-slate-500">
+                        Largura da Porta (cm)
+                      </label>
+                      <input
+                        id="door-width-cm"
+                        type="number"
+                        step="5"
+                        min="40"
+                        max="240"
+                        value={widthCm}
+                        onChange={(e) => {
+                          const cm = Number(e.target.value);
+                          if (!Number.isNaN(cm) && cm > 0) {
+                            updateItem('symbol', sym.id, { widthMeters: cm / 100 });
+                          }
+                        }}
+                        onBlur={() => {
+                          const clamped = Math.max(40, Math.min(240, widthCm));
+                          if (clamped !== widthCm) {
+                            updateItem('symbol', sym.id, { widthMeters: clamped / 100 });
+                          }
+                        }}
+                        className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                      />
+                      <div className="grid grid-cols-4 gap-1">
+                        {presets.map((cm) => (
+                          <button
+                            key={cm}
+                            type="button"
+                            onClick={() => updateItem('symbol', sym.id, { widthMeters: cm / 100 })}
+                            className={`py-1 rounded-lg font-mono text-[11px] font-medium cursor-pointer transition ${
+                              widthCm === cm
+                                ? 'bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] font-semibold'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            {cm} cm
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
               {sym.type === 'window' && (
                 <div>
                   <label className="block text-[11px] text-slate-500 mb-1">Largura da Janela (m)</label>

@@ -389,7 +389,12 @@ export function getAllLayeredItems(doc: ProjectDocument): LayeredItem[] {
   return list.sort((a, b) => a.order - b.order);
 }
 
-export function getWallDoorCuts(wall: WallItem, symbols: SymbolItem[], globalScale: number): Array<[number, number]> {
+export function getWallDoorCuts(
+  wall: WallItem,
+  symbols: SymbolItem[],
+  _globalScale: number,
+  allWalls?: WallItem[]
+): Array<[number, number]> {
   const dx = wall.x2 - wall.x1;
   const dy = wall.y2 - wall.y1;
   const len = Math.hypot(dx, dy);
@@ -406,17 +411,44 @@ export function getWallDoorCuts(wall: WallItem, symbols: SymbolItem[], globalSca
     const perp = Math.abs(-(s.x - wall.x1) * uy + (s.y - wall.y1) * ux);
     if (perp > 12 || proj < 0 || proj > len) continue;
 
-    const diff = Math.abs((((s.rotation || 0) - wallAngle + 540) % 360) - 180);
-    if (diff > 20 && Math.abs(diff - 180) > 20) continue;
-
-    const sc = getSymbolScale(s, globalScale);
     if (s.type === 'door') {
-      const leafPx = 42 * sc;
-      const dir = (s.flipX ? -1 : 1) * (Math.cos((((s.rotation || 0) - wallAngle) * Math.PI) / 180) >= 0 ? 1 : -1);
+      const relRad = (((s.rotation || 0) - wallAngle) * Math.PI) / 180;
+      if (allWalls && allWalls.length > 1) {
+        const myAlign = Math.abs(Math.cos(relRad));
+        const belongsToOtherWall = allWalls.some((other) => {
+          if (other.id === wall.id) return false;
+          const odx = other.x2 - other.x1;
+          const ody = other.y2 - other.y1;
+          const olen = Math.hypot(odx, ody);
+          if (olen < 1) return false;
+          const oux = odx / olen;
+          const ouy = ody / olen;
+          const oproj = (s.x - other.x1) * oux + (s.y - other.y1) * ouy;
+          if (oproj < 0 || oproj > olen) return false;
+          const operp = Math.abs(-(s.x - other.x1) * ouy + (s.y - other.y1) * oux);
+          if (operp > 12) return false;
+          if (operp < perp - 0.5) return true;
+          if (Math.abs(operp - perp) <= 0.5) {
+            const otherAngle = (Math.atan2(ody, odx) * 180) / Math.PI;
+            const otherAlign = Math.abs(Math.cos((((s.rotation || 0) - otherAngle) * Math.PI) / 180));
+            return otherAlign > myAlign + 0.01;
+          }
+          return false;
+        });
+        if (belongsToOtherWall) continue;
+      }
+
+      const leafPx = Math.max(0.3, s.widthMeters || 0.8) * PIXELS_PER_METER;
+      const threshProj = (s.flipX ? -1 : 1) * Math.cos(relRad);
+      const leafProj = (s.flipY ? -1 : 1) * Math.sin(relRad);
+      const dominant = Math.abs(threshProj) >= Math.abs(leafProj) ? threshProj : leafProj;
+      const dir = dominant >= 0 ? 1 : -1;
       const a = Math.max(0, Math.min(len, proj));
       const b = Math.max(0, Math.min(len, proj + dir * leafPx));
       cuts.push([Math.min(a, b), Math.max(a, b)]);
     } else {
+      const diff = Math.abs((((s.rotation || 0) - wallAngle + 540) % 360) - 180);
+      if (diff > 20 && Math.abs(diff - 180) > 20) continue;
       const halfW = ((s.widthMeters || 1.2) * PIXELS_PER_METER) / 2;
       cuts.push([Math.max(0, proj - halfW), Math.min(len, proj + halfW)]);
     }
