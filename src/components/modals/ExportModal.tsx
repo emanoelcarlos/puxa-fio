@@ -9,6 +9,7 @@ interface ExportModalProps {
   setBomByRoomPng: (value: boolean) => void;
   onExportPng: () => void;
   onExportSvg: () => void;
+  onExportCsv: () => void;
   onExportJson: () => void;
 }
 
@@ -21,6 +22,7 @@ export function ExportModal({
   setBomByRoomPng,
   onExportPng,
   onExportSvg,
+  onExportCsv,
   onExportJson,
 }: ExportModalProps) {
   return (
@@ -75,6 +77,22 @@ export function ExportModal({
           </div>
           <span className="font-mono text-xs px-2 py-1 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 font-bold">
             .SVG
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onExportCsv}
+          className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#EA580C] hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between text-left cursor-pointer transition"
+        >
+          <div>
+            <div className="font-semibold text-xs">Planilha CSV (Excel)</div>
+            <div className="text-[11px] text-slate-500">
+              Quadro de cargas e lista de materiais para orçamento
+            </div>
+          </div>
+          <span className="font-mono text-xs px-2 py-1 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold">
+            .CSV
           </span>
         </button>
 

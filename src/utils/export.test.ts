@@ -3,6 +3,7 @@ import { EMPTY_PROJECT_STATE } from '../constants/editor';
 import { createDefaultExampleProject } from '../constants/exampleProject';
 import {
   buildProjectSvgMarkup,
+  buildScheduleCsvContent,
   computeBomFooterLayout,
   drawBrandWatermarkBadge,
 } from './export';
@@ -89,5 +90,19 @@ describe('export utilities', () => {
     expect(svg).toContain('id="puxafio-brand-badge"');
     expect(svg).toContain('Puxa<tspan fill="#EA580C">Fio</tspan>');
     expect(svg).toContain('fill="#1E293B"');
+  });
+
+  it('generates UTF-8 BOM CSV content with circuits, consolidated BOM, and room-by-room BOM', () => {
+    const doc = createDefaultExampleProject();
+    const csv = buildScheduleCsvContent(doc, 'both');
+
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain('RESUMO ELÉTRICO');
+    expect(csv).toContain('CIRCUITOS (QUADRO)');
+    expect(csv).toContain('C1;8;800;6,3');
+    expect(csv).toContain('LISTA DE MATERIAIS (CONSOLIDADA)');
+    expect(csv).toContain('Ponto de Luz no Teto;8');
+    expect(csv).toContain('LISTA DE MATERIAIS (POR CÔMODO)');
+    expect(csv).toContain('COZINHA;Ponto de Luz no Teto;1');
   });
 });

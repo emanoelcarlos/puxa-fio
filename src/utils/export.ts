@@ -647,6 +647,85 @@ export function exportProjectSvg(
   );
 }
 
+function escapeCsvCell(value: string | number): string {
+  const str = String(value);
+  if (/[;"\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function buildScheduleCsvContent(
+  doc: ProjectDocument,
+  mode: 'both' | 'flat' | 'by-room' = 'both'
+): string {
+  const schedule = computeScheduleAndBom(doc);
+  const rows: string[] = [];
+  const pushRow = (...cells: Array<string | number>) => {
+    rows.push(cells.map(escapeCsvCell).join(';'));
+  };
+
+  pushRow('RESUMO ELÉTRICO');
+  pushRow('Projeto', doc.projectName || 'Projeto Elétrico');
+  pushRow('Potência Total (VA)', schedule.totalVA);
+  pushRow('Pontos de Iluminação', schedule.lights);
+  pushRow('Pontos de Tomada / Carga', schedule.outlets);
+  pushRow('Eletrodutos (m)', schedule.conduitMeters.toFixed(1).replace('.', ','));
+  pushRow('');
+
+  pushRow('CIRCUITOS (QUADRO)');
+  pushRow('Circuito', 'Pontos', 'Potência (VA)', 'Corrente 127V (A)');
+  const circuitKeys = Object.keys(schedule.circuits).sort();
+  if (circuitKeys.length === 0) {
+    pushRow('Nenhum circuito definido');
+  } else {
+    for (const key of circuitKeys) {
+      const c = schedule.circuits[key];
+      pushRow(key, c.points, c.va, (c.va / 127).toFixed(1).replace('.', ','));
+    }
+  }
+
+  if (mode === 'both' || mode === 'flat') {
+    pushRow('');
+    pushRow('LISTA DE MATERIAIS (CONSOLIDADA)');
+    pushRow('Material', 'Quantidade');
+    const bomEntries = Object.entries(schedule.bom);
+    if (bomEntries.length === 0) {
+      pushRow('Nenhum componente elétrico na planta');
+    } else {
+      for (const [name, qty] of bomEntries) {
+        pushRow(name, qty);
+      }
+    }
+  }
+
+  if (mode === 'both' || mode === 'by-room') {
+    pushRow('');
+    pushRow('LISTA DE MATERIAIS (POR CÔMODO)');
+    pushRow('Cômodo', 'Material', 'Quantidade');
+    const rooms = Object.keys(schedule.bomByRoomMap).filter(
+      (r) => Object.keys(schedule.bomByRoomMap[r]).length > 0 || r !== UNASSIGNED_ROOM
+    );
+    let added = 0;
+    for (const room of rooms) {
+      for (const [name, qty] of Object.entries(schedule.bomByRoomMap[room])) {
+        pushRow(room, name, qty);
+        added++;
+      }
+    }
+    if (added === 0) {
+      pushRow('Nenhum componente elétrico na planta');
+    }
+  }
+
+  return `\uFEFF${rows.join('\r\n')}`;
+}
+
+export function exportProjectCsv(doc: ProjectDocument): void {
+  const csv = buildScheduleCsvContent(doc, 'both');
+  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'lista-materiais-puxafio.csv');
+}
+
 export function exportProjectJson(doc: ProjectDocument): void {
   downloadBlob(
     new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }),

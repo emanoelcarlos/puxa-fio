@@ -4,9 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { ExportModal } from './ExportModal';
 
 describe('ExportModal', () => {
-  it('shows the room-grouping option only when including the BOM in PNG export', async () => {
+  it('shows the room-grouping option only when including the BOM in PNG export and triggers CSV export', async () => {
     const user = userEvent.setup();
     const setBomByRoomPng = vi.fn();
+    const onExportCsv = vi.fn();
 
     const { rerender } = render(
       <ExportModal
@@ -18,6 +19,7 @@ describe('ExportModal', () => {
         setBomByRoomPng={setBomByRoomPng}
         onExportPng={vi.fn()}
         onExportSvg={vi.fn()}
+        onExportCsv={onExportCsv}
         onExportJson={vi.fn()}
       />
     );
@@ -34,6 +36,7 @@ describe('ExportModal', () => {
         setBomByRoomPng={setBomByRoomPng}
         onExportPng={vi.fn()}
         onExportSvg={vi.fn()}
+        onExportCsv={onExportCsv}
         onExportJson={vi.fn()}
       />
     );
@@ -44,5 +47,8 @@ describe('ExportModal', () => {
 
     await user.click(byRoomCheckbox);
     expect(setBomByRoomPng).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole('button', { name: /Planilha CSV/i }));
+    expect(onExportCsv).toHaveBeenCalledTimes(1);
   });
 });

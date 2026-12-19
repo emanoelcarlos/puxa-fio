@@ -27,7 +27,12 @@ import type {
 } from './types/editor';
 import type { ProjectDocument, ReferenceImageItem, SelectionRef } from './types/project';
 import { extractSelectionPayload, pasteClipboardPayload, type ClipboardPayload } from './utils/clipboard';
-import { exportCanvasPng, exportProjectJson, exportProjectSvg } from './utils/export';
+import {
+  exportCanvasPng,
+  exportProjectCsv,
+  exportProjectJson,
+  exportProjectSvg,
+} from './utils/export';
 import {
   CEILING_OR_FLOOR_SYMBOLS,
   getAllLayeredItems,
@@ -704,6 +709,11 @@ function EditorWorkspace() {
           );
           setExportOpen(false);
           showToast('Arquivo SVG exportado');
+        }}
+        onExportCsv={() => {
+          exportProjectCsv(doc);
+          setExportOpen(false);
+          showToast('Planilha CSV exportada');
         }}
         onExportJson={() => {
           exportProjectJson(doc);
