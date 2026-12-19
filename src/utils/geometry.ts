@@ -1,7 +1,14 @@
 import { PIXELS_PER_METER } from '../constants/editor';
 import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type { DragHandle, LayeredItem, Point2D } from '../types/editor';
-import type { ConduitItem, ProjectDocument, SelectionRef, SymbolItem, WallItem } from '../types/project';
+import type {
+  ConduitItem,
+  LayerVisibility,
+  ProjectDocument,
+  SelectionRef,
+  SymbolItem,
+  WallItem,
+} from '../types/project';
 import { isOutletSymbol } from './normalize';
 
 export interface WallSnapResult {
@@ -194,7 +201,32 @@ export function hitTestConduitLabel(conduit: ConduitItem, worldPt: Point2D): boo
   );
 }
 
+export function isSymbolVisible(symbol: SymbolItem, visibility?: LayerVisibility): boolean {
+  if (!visibility) return true;
+  const cat = SYMBOL_CATALOG[symbol.type]?.category;
+  if (cat === 'architecture') return visibility.architecture;
+  if (cat === 'lighting' || cat === 'switches') return visibility.lighting;
+  return visibility.outlets;
+}
+
+export function isLayeredItemVisible(entry: LayeredItem, visibility?: LayerVisibility): boolean {
+  if (!visibility) return true;
+  switch (entry.kind) {
+    case 'image':
+      return visibility.images;
+    case 'wall':
+      return visibility.architecture;
+    case 'conduit':
+      return visibility.conduits;
+    case 'text':
+      return visibility.rooms;
+    case 'symbol':
+      return isSymbolVisible(entry.item, visibility);
+  }
+}
+
 export function hitTestAnyConduitLabel(doc: ProjectDocument, worldPt: Point2D): ConduitItem | null {
+  if (doc.layerVisibility && !doc.layerVisibility.conduits) return null;
   for (let i = doc.conduits.length - 1; i >= 0; i--) {
     const cond = doc.conduits[i];
     if (hitTestConduitLabel(cond, worldPt)) {
@@ -263,6 +295,7 @@ export function hitTestSelectedHandle(
 export function hitTestAnySymbolLabel(doc: ProjectDocument, worldPt: Point2D): SymbolItem | null {
   for (let i = doc.symbols.length - 1; i >= 0; i--) {
     const sym = doc.symbols[i];
+    if (!isSymbolVisible(sym, doc.layerVisibility)) continue;
     if (hitTestSymbolLabel(sym, worldPt, doc.globalSymbolScale)) {
       return sym;
     }
@@ -485,7 +518,9 @@ export function hitTestSymbol(item: SymbolItem, worldPt: Point2D): boolean {
 export function hitTestElements(doc: ProjectDocument, worldPt: Point2D): SelectionRef | null {
   const ordered = getAllLayeredItems(doc);
   for (let i = ordered.length - 1; i >= 0; i--) {
-    const { kind, item } = ordered[i];
+    const entry = ordered[i];
+    if (!isLayeredItemVisible(entry, doc.layerVisibility)) continue;
+    const { kind, item } = entry;
     if (kind === 'symbol' && hitTestSymbol(item, worldPt)) {
       return { id: item.id, kind };
     }

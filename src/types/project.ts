@@ -17,6 +17,15 @@ export type ElementKind = 'image' | 'wall' | 'conduit' | 'symbol' | 'text';
 
 export type CircuitVoltage = 127 | 220;
 
+export interface LayerVisibility {
+  architecture: boolean;
+  lighting: boolean;
+  outlets: boolean;
+  conduits: boolean;
+  rooms: boolean;
+  images: boolean;
+}
+
 export interface SymbolMeta {
   category: SymbolCategory;
   name: string;
@@ -131,6 +140,7 @@ export interface ProjectDocument {
   bomByRoom: boolean;
   defaultVoltage: CircuitVoltage;
   circuitVoltages: Record<string, CircuitVoltage>;
+  layerVisibility: LayerVisibility;
   images: ReferenceImageItem[];
   walls: WallItem[];
   symbols: SymbolItem[];

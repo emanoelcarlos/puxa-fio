@@ -20,6 +20,7 @@ import {
   getSymbolLabelText,
   getSymbolScale,
   getWallDoorCuts,
+  isLayeredItemVisible,
 } from '../utils/geometry';
 import { circuitTagMatches } from '../utils/schedule';
 import { drawSymbolShape } from './drawSymbols';
@@ -552,6 +553,7 @@ export function renderScene(
   const isSelected = (id: string, kind: ElementKind) => selectedSet.has(`${kind}:${id}`);
 
   for (const entry of getAllLayeredItems(doc)) {
+    if (!isLayeredItemVisible(entry, doc.layerVisibility)) continue;
     const selected = isSelected(entry.item.id, entry.kind);
     let dimAlpha = 1;
     let isCircuitHighlight = false;

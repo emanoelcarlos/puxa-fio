@@ -255,4 +255,26 @@ describe('geometry utilities', () => {
     expect(synced[0].cx).toBe(190);
     expect(synced[0].cy).toBe(90);
   });
+
+  it('skips hidden layers during hit-testing when layerVisibility disables them', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      layerVisibility: {
+        ...EMPTY_PROJECT_STATE.layerVisibility,
+        lighting: false,
+        conduits: false,
+      },
+      symbols: [
+        normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 100, y: 100 }),
+        normalizeSymbol({ id: 'o1', type: 'outlet_low', x: 200, y: 100 }),
+      ],
+      conduits: [
+        normalizeConduit({ id: 'c1', x1: 100, y1: 100, x2: 200, y2: 100, cx: 150, cy: 100 }),
+      ],
+    };
+
+    expect(hitTestElements(doc, { x: 100, y: 100 })).toBeNull();
+    expect(hitTestElements(doc, { x: 150, y: 100 })).toBeNull();
+    expect(hitTestElements(doc, { x: 200, y: 100 })).toEqual({ id: 'o1', kind: 'symbol' });
+  });
 });

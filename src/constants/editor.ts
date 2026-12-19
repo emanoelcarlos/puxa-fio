@@ -6,6 +6,15 @@ export const THEME_KEY = 'puxafio_theme';
 export const MAX_HISTORY_ENTRIES = 50;
 export const UNASSIGNED_ROOM = 'SEM CÔMODO DEFINIDO';
 
+export const DEFAULT_LAYER_VISIBILITY = {
+  architecture: true,
+  lighting: true,
+  outlets: true,
+  conduits: true,
+  rooms: true,
+  images: true,
+};
+
 export const EMPTY_PROJECT_STATE: ProjectDocument = {
   projectName: 'Projeto Elétrico',
   gridStepMeters: 0.25,
@@ -15,6 +24,7 @@ export const EMPTY_PROJECT_STATE: ProjectDocument = {
   bomByRoom: false,
   defaultVoltage: 127,
   circuitVoltages: {},
+  layerVisibility: { ...DEFAULT_LAYER_VISIBILITY },
   images: [],
   walls: [],
   symbols: [],

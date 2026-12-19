@@ -1,4 +1,4 @@
-import { EMPTY_PROJECT_STATE } from '../constants/editor';
+import { DEFAULT_LAYER_VISIBILITY, EMPTY_PROJECT_STATE } from '../constants/editor';
 import type {
   ConduitItem,
   ConduitStyle,
@@ -221,6 +221,10 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
     projectName: raw.projectName || EMPTY_PROJECT_STATE.projectName,
     defaultVoltage,
     circuitVoltages,
+    layerVisibility: {
+      ...DEFAULT_LAYER_VISIBILITY,
+      ...(raw.layerVisibility || {}),
+    },
     images: (raw.images || []).map(normalizeImage),
     walls: (raw.walls || []).map(normalizeWall),
     symbols: (raw.symbols || []).map(normalizeSymbol),

@@ -1,5 +1,16 @@
+import { DEFAULT_LAYER_VISIBILITY } from '../../constants/editor';
 import { useProject } from '../../context/ProjectContext';
+import type { LayerVisibility } from '../../types/project';
 import { Modal } from '../common/Modal';
+
+const LAYER_TOGGLES: Array<[keyof LayerVisibility, string]> = [
+  ['architecture', 'Arquitetura'],
+  ['lighting', 'Iluminação'],
+  ['outlets', 'Tomadas / Quadros'],
+  ['conduits', 'Eletrodutos'],
+  ['rooms', 'Cômodos'],
+  ['images', 'Imagem de Ref.'],
+];
 
 interface SettingsModalProps {
   open: boolean;
@@ -100,6 +111,51 @@ export function SettingsModal({ open, onClose, isDark, onToggleTheme }: Settings
             onChange={(e) => commit((d) => ({ ...d, scrollSensitivity: Number(e.target.value) / 100 }))}
             className="w-full accent-[#EA580C]"
           />
+        </div>
+
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold">Camadas Visíveis</span>
+            {Object.values(doc.layerVisibility || DEFAULT_LAYER_VISIBILITY).some((v) => !v) && (
+              <button
+                type="button"
+                onClick={() =>
+                  commit((d) => ({ ...d, layerVisibility: { ...DEFAULT_LAYER_VISIBILITY } }))
+                }
+                className="text-[11px] font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline cursor-pointer"
+              >
+                Mostrar todas
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {LAYER_TOGGLES.map(([key, label]) => {
+              const checked = (doc.layerVisibility ?? DEFAULT_LAYER_VISIBILITY)[key] !== false;
+              return (
+                <label
+                  key={key}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs cursor-pointer select-none"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) =>
+                      commit((d) => ({
+                        ...d,
+                        layerVisibility: {
+                          ...DEFAULT_LAYER_VISIBILITY,
+                          ...(d.layerVisibility || {}),
+                          [key]: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="rounded accent-[#EA580C]"
+                  />
+                  <span>{label}</span>
+                </label>
+              );
+            })}
+          </div>
         </div>
       </div>
     </Modal>
