@@ -22,6 +22,7 @@ import type { SelectionRef } from '../../types/project';
 import {
   constrainToOrthoAngle,
   expandSelectionWithGroups,
+  findNearestElectricalSymbol,
   formatMeters,
   hitTestAnyConduitLabel,
   hitTestAnySymbolLabel,
@@ -30,6 +31,7 @@ import {
   hitTestSelectedHandle,
   hitTestSymbolLabel,
   snapPointToGrid,
+  syncConduitsForMovedSymbols,
 } from '../../utils/geometry';
 import { uid } from '../../utils/id';
 import { normalizeConduit, normalizeText, normalizeWall } from '../../utils/normalize';
@@ -104,6 +106,8 @@ export function EditorCanvas({
   const { doc, commit, replaceNoHistory, pushSnapshot } = useProject();
   const [cursorCoords, setCursorCoords] = useState('0.00m , 0.00m');
   const dragSnapshotPushedRef = useRef(false);
+  const drawStartSymbolIdRef = useRef<string | undefined>(undefined);
+  const drawEndSymbolIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -262,8 +266,21 @@ export function EditorCanvas({
       draw();
     } else if (it.tool === 'wall' || it.tool === 'conduit') {
       it.isDrawing = true;
-      it.drawStart = snapped;
-      it.mouseWorld = snapped;
+      if (it.tool === 'conduit') {
+        const snapSym = findNearestElectricalSymbol(doc.symbols, rawWorld);
+        drawStartSymbolIdRef.current = snapSym?.id;
+        drawEndSymbolIdRef.current = snapSym?.id;
+        const startPt = snapSym ? { x: snapSym.x, y: snapSym.y } : snapped;
+        it.drawStart = startPt;
+        it.mouseWorld = startPt;
+        it.snapTarget = snapSym ? { x: snapSym.x, y: snapSym.y } : null;
+      } else {
+        drawStartSymbolIdRef.current = undefined;
+        drawEndSymbolIdRef.current = undefined;
+        it.drawStart = snapped;
+        it.mouseWorld = snapped;
+        it.snapTarget = null;
+      }
       draw();
     } else if (it.tool === 'text') {
       const nextText = normalizeText({
@@ -318,10 +335,31 @@ export function EditorCanvas({
           )
         : snapped;
 
-    it.mouseWorld = activeDrawPoint;
-    setCursorCoords(
-      `${formatMeters(activeDrawPoint.x / PIXELS_PER_METER)}m , ${formatMeters(activeDrawPoint.y / PIXELS_PER_METER)}m`
-    );
+    if (it.tool === 'conduit' && !it.isPanning) {
+      const snapSym = findNearestElectricalSymbol(doc.symbols, rawWorld);
+      if (snapSym) {
+        it.snapTarget = { x: snapSym.x, y: snapSym.y };
+        drawEndSymbolIdRef.current = snapSym.id;
+        it.mouseWorld = { x: snapSym.x, y: snapSym.y };
+      } else {
+        it.snapTarget = null;
+        drawEndSymbolIdRef.current = undefined;
+        it.mouseWorld = activeDrawPoint;
+      }
+      setCursorCoords(
+        `${formatMeters(it.mouseWorld.x / PIXELS_PER_METER)}m , ${formatMeters(it.mouseWorld.y / PIXELS_PER_METER)}m`
+      );
+      if (!it.isDrawing) draw();
+    } else {
+      if (it.snapTarget && !it.isDragging) {
+        it.snapTarget = null;
+        draw();
+      }
+      it.mouseWorld = activeDrawPoint;
+      setCursorCoords(
+        `${formatMeters(activeDrawPoint.x / PIXELS_PER_METER)}m , ${formatMeters(activeDrawPoint.y / PIXELS_PER_METER)}m`
+      );
+    }
 
     if (it.isPanning) {
       viewRef.current = {
@@ -415,21 +453,30 @@ export function EditorCanvas({
 
       if (handle.type === 'conduit-p1' || handle.type === 'conduit-p2') {
         const origCond = orig.conduits.find((c) => c.id === handle.conduitId);
-        const anchor =
-          origCond && e.shiftKey
-            ? handle.type === 'conduit-p1'
-              ? { x: origCond.x2, y: origCond.y2 }
-              : { x: origCond.x1, y: origCond.y1 }
-            : null;
-        const target = anchor ? constrainToOrthoAngle(anchor, rawWorld) : rawWorld;
-        const pt = doc.snapEnabled ? snapPointToGrid(target, doc.gridStepMeters, true) : target;
+        const snapSym = findNearestElectricalSymbol(doc.symbols, rawWorld);
+        it.snapTarget = snapSym ? { x: snapSym.x, y: snapSym.y } : null;
+
+        let pt: Point2D;
+        if (snapSym) {
+          pt = { x: snapSym.x, y: snapSym.y };
+        } else {
+          const anchor =
+            origCond && e.shiftKey
+              ? handle.type === 'conduit-p1'
+                ? { x: origCond.x2, y: origCond.y2 }
+                : { x: origCond.x1, y: origCond.y1 }
+              : null;
+          const target = anchor ? constrainToOrthoAngle(anchor, rawWorld) : rawWorld;
+          pt = doc.snapEnabled ? snapPointToGrid(target, doc.gridStepMeters, true) : target;
+        }
+
         replaceNoHistory((d) => ({
           ...d,
           conduits: d.conduits.map((c) => {
             if (c.id !== handle.conduitId) return c;
             return handle.type === 'conduit-p1'
-              ? { ...c, x1: pt.x, y1: pt.y }
-              : { ...c, x2: pt.x, y2: pt.y };
+              ? { ...c, x1: pt.x, y1: pt.y, startSymbolId: snapSym?.id }
+              : { ...c, x2: pt.x, y2: pt.y, endSymbolId: snapSym?.id };
           }),
         }));
         return;
@@ -458,36 +505,62 @@ export function EditorCanvas({
       }
 
       const selKeys = new Set(it.selectedItems.map((i) => `${i.kind}:${i.id}`));
-      replaceNoHistory((d) => ({
-        ...d,
-        images: d.images.map((img) => {
-          if (!selKeys.has(`image:${img.id}`) || img.locked) return img;
-          const o = orig.images.find((x) => x.id === img.id);
-          return o ? { ...img, x: o.x + dx, y: o.y + dy } : img;
-        }),
-        symbols: d.symbols.map((s) => {
+      const movedSymbolIds = new Set(
+        it.selectedItems.filter((i) => i.kind === 'symbol').map((i) => i.id)
+      );
+      const movedConduitIds = new Set(
+        it.selectedItems.filter((i) => i.kind === 'conduit').map((i) => i.id)
+      );
+
+      replaceNoHistory((d) => {
+        const nextSymbols = d.symbols.map((s) => {
           if (!selKeys.has(`symbol:${s.id}`)) return s;
           const o = orig.symbols.find((x) => x.id === s.id);
           return o ? { ...s, x: o.x + dx, y: o.y + dy } : s;
-        }),
-        texts: d.texts.map((t) => {
-          if (!selKeys.has(`text:${t.id}`)) return t;
-          const o = orig.texts.find((x) => x.id === t.id);
-          return o ? { ...t, x: o.x + dx, y: o.y + dy } : t;
-        }),
-        walls: d.walls.map((w) => {
-          if (!selKeys.has(`wall:${w.id}`)) return w;
-          const o = orig.walls.find((x) => x.id === w.id);
-          return o ? { ...w, x1: o.x1 + dx, y1: o.y1 + dy, x2: o.x2 + dx, y2: o.y2 + dy } : w;
-        }),
-        conduits: d.conduits.map((c) => {
-          if (!selKeys.has(`conduit:${c.id}`)) return c;
-          const o = orig.conduits.find((x) => x.id === c.id);
-          return o
-            ? { ...c, x1: o.x1 + dx, y1: o.y1 + dy, x2: o.x2 + dx, y2: o.y2 + dy, cx: o.cx + dx, cy: o.cy + dy }
-            : c;
-        }),
-      }));
+        });
+
+        const baseConduits = orig.conduits.map((o) => {
+          if (!selKeys.has(`conduit:${o.id}`)) return o;
+          return {
+            ...o,
+            x1: o.x1 + dx,
+            y1: o.y1 + dy,
+            x2: o.x2 + dx,
+            y2: o.y2 + dy,
+            cx: o.cx + dx,
+            cy: o.cy + dy,
+          };
+        });
+
+        const syncedConduits = syncConduitsForMovedSymbols(
+          baseConduits,
+          orig.symbols,
+          nextSymbols,
+          movedSymbolIds,
+          movedConduitIds
+        );
+
+        return {
+          ...d,
+          images: d.images.map((img) => {
+            if (!selKeys.has(`image:${img.id}`) || img.locked) return img;
+            const o = orig.images.find((x) => x.id === img.id);
+            return o ? { ...img, x: o.x + dx, y: o.y + dy } : img;
+          }),
+          symbols: nextSymbols,
+          texts: d.texts.map((t) => {
+            if (!selKeys.has(`text:${t.id}`)) return t;
+            const o = orig.texts.find((x) => x.id === t.id);
+            return o ? { ...t, x: o.x + dx, y: o.y + dy } : t;
+          }),
+          walls: d.walls.map((w) => {
+            if (!selKeys.has(`wall:${w.id}`)) return w;
+            const o = orig.walls.find((x) => x.id === w.id);
+            return o ? { ...w, x1: o.x1 + dx, y1: o.y1 + dy, x2: o.x2 + dx, y2: o.y2 + dy } : w;
+          }),
+          conduits: syncedConduits,
+        };
+      });
       return;
     }
 
@@ -530,6 +603,7 @@ export function EditorCanvas({
     it.isDragging = false;
     it.dragHandle = { type: 'move' };
     it.dragSnapshot = null;
+    it.snapTarget = null;
     dragSnapshotPushedRef.current = false;
 
     if (it.isMarquee) {
@@ -585,11 +659,15 @@ export function EditorCanvas({
             circuit: 'C1',
             gauge: '2,5mm²',
             wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 },
+            startSymbolId: drawStartSymbolIdRef.current,
+            endSymbolId: drawEndSymbolIdRef.current,
           });
           commit((d) => ({ ...d, conduits: [...d.conduits, conduit] }));
           setSelectedItems([{ id: conduit.id, kind: 'conduit' }]);
         }
       }
+      drawStartSymbolIdRef.current = undefined;
+      drawEndSymbolIdRef.current = undefined;
       draw();
     }
   };

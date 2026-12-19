@@ -5,6 +5,7 @@ import {
   constrainToOrthoAngle,
   distToSegment,
   expandSelectionWithGroups,
+  findNearestElectricalSymbol,
   getAllLayeredItems,
   getConduitLabelPos,
   getQuadraticBezierLength,
@@ -18,6 +19,7 @@ import {
   resizeWallLengthMeters,
   snapPointToGrid,
   snapToNearestWall,
+  syncConduitsForMovedSymbols,
 } from './geometry';
 import { normalizeConduit, normalizeSymbol, normalizeText, normalizeWall } from './normalize';
 
@@ -215,5 +217,42 @@ describe('geometry utilities', () => {
     const curved = getQuadraticBezierLength(0, 0, 50, 60, 100, 0);
     expect(curved).toBeGreaterThan(115);
     expect(curved).toBeLessThan(125);
+  });
+
+  it('snaps conduit endpoints to nearest electrical symbol and updates attached conduits when symbols move', () => {
+    const door = normalizeSymbol({ id: 'd1', type: 'door', x: 100, y: 100 });
+    const light = normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 110, y: 100 });
+    const outlet = normalizeSymbol({ id: 'o1', type: 'outlet_low', x: 250, y: 100 });
+
+    // Ignores architectural door even when closer, snaps to electrical light
+    expect(findNearestElectricalSymbol([door, light, outlet], { x: 103, y: 100 })?.id).toBe('l1');
+    expect(findNearestElectricalSymbol([door, light, outlet], { x: 400, y: 400 })).toBeNull();
+
+    const conduit = normalizeConduit({
+      id: 'c1',
+      x1: 110,
+      y1: 100,
+      x2: 250,
+      y2: 100,
+      cx: 180,
+      cy: 80,
+      startSymbolId: 'l1',
+      endSymbolId: 'o1',
+    });
+
+    const movedLight = { ...light, x: 130, y: 120 };
+    const synced = syncConduitsForMovedSymbols(
+      [conduit],
+      [light, outlet],
+      [movedLight, outlet],
+      new Set(['l1'])
+    );
+
+    expect(synced[0].x1).toBe(130);
+    expect(synced[0].y1).toBe(120);
+    expect(synced[0].x2).toBe(250);
+    expect(synced[0].y2).toBe(100);
+    expect(synced[0].cx).toBe(190);
+    expect(synced[0].cy).toBe(90);
   });
 });

@@ -571,6 +571,83 @@ export function getQuadraticBezierLength(
   return total;
 }
 
+export function findNearestElectricalSymbol(
+  symbols: SymbolItem[],
+  worldPt: Point2D,
+  maxDist = 22
+): SymbolItem | null {
+  let best: SymbolItem | null = null;
+  let bestDist = maxDist;
+
+  for (const s of symbols) {
+    if (SYMBOL_CATALOG[s.type]?.isArch) continue;
+    const d = Math.hypot(worldPt.x - s.x, worldPt.y - s.y);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = s;
+    }
+  }
+  return best;
+}
+
+export function syncConduitsForMovedSymbols(
+  conduits: ConduitItem[],
+  origSymbols: SymbolItem[],
+  nextSymbols: SymbolItem[],
+  movedSymbolIds: Set<string>,
+  skipConduitIds: Set<string> = new Set()
+): ConduitItem[] {
+  if (movedSymbolIds.size === 0) return conduits;
+
+  const origById = new Map(origSymbols.map((s) => [s.id, s]));
+  const nextById = new Map(nextSymbols.map((s) => [s.id, s]));
+
+  const findEndpointSymbol = (
+    linkedId: string | undefined,
+    px: number,
+    py: number
+  ): { orig: SymbolItem; next: SymbolItem } | null => {
+    if (linkedId) {
+      if (!movedSymbolIds.has(linkedId)) return null;
+      const orig = origById.get(linkedId);
+      const next = nextById.get(linkedId);
+      return orig && next ? { orig, next } : null;
+    }
+    for (const symId of movedSymbolIds) {
+      const orig = origById.get(symId);
+      const next = nextById.get(symId);
+      if (orig && next && Math.hypot(px - orig.x, py - orig.y) <= 4) {
+        return { orig, next };
+      }
+    }
+    return null;
+  };
+
+  return conduits.map((c) => {
+    if (skipConduitIds.has(c.id)) return c;
+    const startMatch = findEndpointSymbol(c.startSymbolId, c.x1, c.y1);
+    const endMatch = findEndpointSymbol(c.endSymbolId, c.x2, c.y2);
+    if (!startMatch && !endMatch) return c;
+
+    const sdx = startMatch ? startMatch.next.x - startMatch.orig.x : 0;
+    const sdy = startMatch ? startMatch.next.y - startMatch.orig.y : 0;
+    const edx = endMatch ? endMatch.next.x - endMatch.orig.x : 0;
+    const edy = endMatch ? endMatch.next.y - endMatch.orig.y : 0;
+
+    return {
+      ...c,
+      x1: startMatch ? startMatch.next.x : c.x1,
+      y1: startMatch ? startMatch.next.y : c.y1,
+      startSymbolId: startMatch ? startMatch.next.id : c.startSymbolId,
+      x2: endMatch ? endMatch.next.x : c.x2,
+      y2: endMatch ? endMatch.next.y : c.y2,
+      endSymbolId: endMatch ? endMatch.next.id : c.endSymbolId,
+      cx: c.cx + (sdx + edx) / 2,
+      cy: c.cy + (sdy + edy) / 2,
+    };
+  });
+}
+
 export function formatMeters(meters: number, decimals = 2): string {
   return meters.toFixed(decimals);
 }

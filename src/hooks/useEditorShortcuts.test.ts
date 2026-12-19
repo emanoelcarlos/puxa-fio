@@ -27,6 +27,7 @@ function createInteractRef(): { current: CanvasInteractionState } {
       areaMeasuring: false,
       marqueeStart: { x: 0, y: 0 },
       marqueeEnd: { x: 0, y: 0 },
+      snapTarget: null,
     },
   };
 }

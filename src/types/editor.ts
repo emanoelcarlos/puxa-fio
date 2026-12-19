@@ -50,6 +50,7 @@ export interface CanvasInteractionState {
   areaMeasuring: boolean;
   marqueeStart: Point2D;
   marqueeEnd: Point2D;
+  snapTarget: Point2D | null;
 }
 
 export type LayeredItem =

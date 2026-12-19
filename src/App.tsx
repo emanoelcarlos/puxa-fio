@@ -39,6 +39,7 @@ import {
   getWallOffsetForSymbol,
   snapPointToGrid,
   snapToNearestWall,
+  syncConduitsForMovedSymbols,
 } from './utils/geometry';
 import { uid } from './utils/id';
 import { normalizeProjectDocument, normalizeSymbol } from './utils/normalize';
@@ -66,6 +67,7 @@ function createInitialInteractionState(): CanvasInteractionState {
     areaMeasuring: false,
     marqueeStart: { x: 0, y: 0 },
     marqueeEnd: { x: 0, y: 0 },
+    snapTarget: null,
   };
 }
 
@@ -311,11 +313,22 @@ function EditorWorkspace() {
   const deleteSelected = useCallback(() => {
     if (selectedItems.length === 0) return;
     const toDelete = new Set(selectedItems.map((i) => `${i.kind}:${i.id}`));
+    const deletedSymbolIds = new Set(
+      selectedItems.filter((i) => i.kind === 'symbol').map((i) => i.id)
+    );
     commit((d) => ({
       ...d,
       symbols: d.symbols.filter((s) => !toDelete.has(`symbol:${s.id}`)),
       walls: d.walls.filter((w) => !toDelete.has(`wall:${w.id}`)),
-      conduits: d.conduits.filter((c) => !toDelete.has(`conduit:${c.id}`)),
+      conduits: d.conduits
+        .filter((c) => !toDelete.has(`conduit:${c.id}`))
+        .map((c) => ({
+          ...c,
+          startSymbolId:
+            c.startSymbolId && deletedSymbolIds.has(c.startSymbolId) ? undefined : c.startSymbolId,
+          endSymbolId:
+            c.endSymbolId && deletedSymbolIds.has(c.endSymbolId) ? undefined : c.endSymbolId,
+        })),
       texts: d.texts.filter((t) => !toDelete.has(`text:${t.id}`)),
       images: d.images.filter((img) => !toDelete.has(`image:${img.id}`)),
       groups: d.groups
@@ -337,24 +350,18 @@ function EditorWorkspace() {
       const dx = dirX * step;
       const dy = dirY * step;
       const selKeys = new Set(selectedItems.map((i) => `${i.kind}:${i.id}`));
+      const movedSymbolIds = new Set(
+        selectedItems.filter((i) => i.kind === 'symbol').map((i) => i.id)
+      );
+      const movedConduitIds = new Set(
+        selectedItems.filter((i) => i.kind === 'conduit').map((i) => i.id)
+      );
 
-      commit((d) => ({
-        ...d,
-        images: d.images.map((img) =>
-          selKeys.has(`image:${img.id}`) && !img.locked ? { ...img, x: img.x + dx, y: img.y + dy } : img
-        ),
-        symbols: d.symbols.map((s) =>
+      commit((d) => {
+        const nextSymbols = d.symbols.map((s) =>
           selKeys.has(`symbol:${s.id}`) ? { ...s, x: s.x + dx, y: s.y + dy } : s
-        ),
-        texts: d.texts.map((t) =>
-          selKeys.has(`text:${t.id}`) ? { ...t, x: t.x + dx, y: t.y + dy } : t
-        ),
-        walls: d.walls.map((w) =>
-          selKeys.has(`wall:${w.id}`)
-            ? { ...w, x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy }
-            : w
-        ),
-        conduits: d.conduits.map((c) =>
+        );
+        const movedConduits = d.conduits.map((c) =>
           selKeys.has(`conduit:${c.id}`)
             ? {
                 ...c,
@@ -366,8 +373,32 @@ function EditorWorkspace() {
                 cy: c.cy + dy,
               }
             : c
-        ),
-      }));
+        );
+        const syncedConduits = syncConduitsForMovedSymbols(
+          movedConduits,
+          d.symbols,
+          nextSymbols,
+          movedSymbolIds,
+          movedConduitIds
+        );
+
+        return {
+          ...d,
+          images: d.images.map((img) =>
+            selKeys.has(`image:${img.id}`) && !img.locked ? { ...img, x: img.x + dx, y: img.y + dy } : img
+          ),
+          symbols: nextSymbols,
+          texts: d.texts.map((t) =>
+            selKeys.has(`text:${t.id}`) ? { ...t, x: t.x + dx, y: t.y + dy } : t
+          ),
+          walls: d.walls.map((w) =>
+            selKeys.has(`wall:${w.id}`)
+              ? { ...w, x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy }
+              : w
+          ),
+          conduits: syncedConduits,
+        };
+      });
     },
     [selectedItems, doc.gridStepMeters, commit]
   );

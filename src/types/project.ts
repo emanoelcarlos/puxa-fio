@@ -83,6 +83,8 @@ export interface ConduitItem {
   color: string;
   labelOffsetX: number;
   labelOffsetY: number;
+  startSymbolId?: string;
+  endSymbolId?: string;
   zIndex?: number;
 }
 

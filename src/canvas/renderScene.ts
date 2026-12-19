@@ -483,6 +483,25 @@ function drawOverlays(
     ctx.strokeRect(x, y, w, h);
     ctx.restore();
   }
+
+  if (interaction.snapTarget) {
+    const pt = interaction.snapTarget;
+    const inv = 1 / view.scale;
+    ctx.save();
+    ctx.strokeStyle = '#10b981';
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+    ctx.lineWidth = 1.8 * inv;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 13 * inv, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#10b981';
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 3 * inv, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 export function renderScene(

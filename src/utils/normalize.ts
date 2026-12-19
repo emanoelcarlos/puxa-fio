@@ -170,6 +170,8 @@ export function normalizeConduit(raw: RawConduitInput): ConduitItem {
     },
     labelOffsetX: typeof raw.labelOffsetX === 'number' && !Number.isNaN(raw.labelOffsetX) ? raw.labelOffsetX : 0,
     labelOffsetY: typeof raw.labelOffsetY === 'number' && !Number.isNaN(raw.labelOffsetY) ? raw.labelOffsetY : 0,
+    startSymbolId: raw.startSymbolId || undefined,
+    endSymbolId: raw.endSymbolId || undefined,
     zIndex: raw.zIndex,
   };
 }
