@@ -475,11 +475,12 @@ function drawOverlays(
     const y = Math.min(interaction.marqueeStart.y, interaction.marqueeEnd.y);
     const w = Math.abs(interaction.marqueeEnd.x - interaction.marqueeStart.x);
     const h = Math.abs(interaction.marqueeEnd.y - interaction.marqueeStart.y);
+    const inv = 1 / view.scale;
     ctx.save();
     ctx.fillStyle = 'rgba(234,88,12,0.12)';
     ctx.strokeStyle = '#EA580C';
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.4 * inv;
+    ctx.setLineDash([5 * inv, 3 * inv]);
     ctx.fillRect(x, y, w, h);
     ctx.strokeRect(x, y, w, h);
     ctx.restore();

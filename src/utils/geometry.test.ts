@@ -18,6 +18,7 @@ import {
   hitTestElements,
   hitTestSelectedHandle,
   resizeWallLengthMeters,
+  selectElementsInRect,
   snapPointToGrid,
   snapToNearestWall,
   syncConduitsForMovedSymbols,
@@ -304,5 +305,86 @@ describe('geometry utilities', () => {
     // Rejects invalid distances
     expect(calibrateReferenceImageScale(img, { x: 100, y: 100 }, { x: 100, y: 100 }, 3)).toBeNull();
     expect(calibrateReferenceImageScale(img, { x: 100, y: 100 }, { x: 200, y: 100 }, 0)).toBeNull();
+  });
+
+  it('selects symbols, walls, conduits, texts, and groups inside a marquee rectangle while respecting layer visibility', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      walls: [
+        normalizeWall({ id: 'w_in', x1: 50, y1: 120, x2: 260, y2: 120 }), // crosses rect horizontally
+        normalizeWall({ id: 'w_out', x1: 400, y1: 400, x2: 500, y2: 400 }),
+      ],
+      conduits: [
+        normalizeConduit({ id: 'c_in', x1: 90, y1: 90, x2: 210, y2: 90, cx: 150, cy: 140 }),
+        normalizeConduit({ id: 'c_out', x1: 400, y1: 10, x2: 500, y2: 10, cx: 450, cy: 20 }),
+      ],
+      symbols: [
+        normalizeSymbol({ id: 's_in', type: 'light_ceiling', x: 140, y: 150 }),
+        normalizeSymbol({ id: 's_grp', type: 'outlet_low', x: 350, y: 350 }), // outside rect, grouped with s_in
+        normalizeSymbol({ id: 's_out', type: 'outlet_mid', x: 450, y: 450 }),
+      ],
+      texts: [normalizeText({ id: 't_in', x: 160, y: 180, label: 'SALA' })],
+      images: [
+        {
+          id: 'img_locked',
+          src: 'data:image/png;base64,a',
+          x: 110,
+          y: 110,
+          width: 40,
+          height: 40,
+          opacity: 0.5,
+          locked: true,
+        },
+        {
+          id: 'img_bg',
+          src: 'data:image/png;base64,b',
+          x: 0,
+          y: 0,
+          width: 600,
+          height: 600,
+          opacity: 0.5,
+          locked: false,
+        },
+      ],
+      groups: [
+        {
+          id: 'g1',
+          members: [
+            { id: 's_in', kind: 'symbol' as const },
+            { id: 's_grp', kind: 'symbol' as const },
+          ],
+        },
+      ],
+    };
+
+    // Drag reversed (bottom-right to top-left)
+    const selected = selectElementsInRect(doc, { x: 220, y: 210 }, { x: 100, y: 100 });
+    expect(selected).toEqual(
+      expect.arrayContaining([
+        { id: 'w_in', kind: 'wall' },
+        { id: 'c_in', kind: 'conduit' },
+        { id: 's_in', kind: 'symbol' },
+        { id: 's_grp', kind: 'symbol' },
+        { id: 't_in', kind: 'text' },
+      ])
+    );
+    expect(selected).not.toContainEqual({ id: 'w_out', kind: 'wall' });
+    expect(selected).not.toContainEqual({ id: 'c_out', kind: 'conduit' });
+    expect(selected).not.toContainEqual({ id: 's_out', kind: 'symbol' });
+    expect(selected).not.toContainEqual({ id: 'img_locked', kind: 'image' });
+    expect(selected).not.toContainEqual({ id: 'img_bg', kind: 'image' });
+
+    // Respects hidden layers
+    const hiddenWalls = selectElementsInRect(
+      {
+        ...doc,
+        layerVisibility: { ...doc.layerVisibility, architecture: false, conduits: false },
+      },
+      { x: 100, y: 100 },
+      { x: 220, y: 210 }
+    );
+    expect(hiddenWalls).not.toContainEqual({ id: 'w_in', kind: 'wall' });
+    expect(hiddenWalls).not.toContainEqual({ id: 'c_in', kind: 'conduit' });
+    expect(hiddenWalls).toContainEqual({ id: 's_in', kind: 'symbol' });
   });
 });

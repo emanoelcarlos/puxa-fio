@@ -32,6 +32,7 @@ import {
   hitTestElements,
   hitTestSelectedHandle,
   hitTestSymbolLabel,
+  selectElementsInRect,
   snapPointToGrid,
   syncConduitsForMovedSymbols,
 } from '../../utils/geometry';
@@ -667,23 +668,21 @@ export function EditorCanvas({
 
     if (it.isMarquee) {
       it.isMarquee = false;
+      if (canvas) {
+        const rect = canvas.getBoundingClientRect();
+        it.marqueeEnd = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      }
       const minX = Math.min(it.marqueeStart.x, it.marqueeEnd.x);
       const maxX = Math.max(it.marqueeStart.x, it.marqueeEnd.x);
       const minY = Math.min(it.marqueeStart.y, it.marqueeEnd.y);
       const maxY = Math.max(it.marqueeStart.y, it.marqueeEnd.y);
-      if (maxX - minX > 5 || maxY - minY > 5) {
-        const found: SelectionRef[] = [];
-        doc.symbols.forEach((s) => {
-          if (s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY) {
-            found.push(...expandSelectionWithGroups(doc, { id: s.id, kind: 'symbol' }));
-          }
-        });
-        doc.texts.forEach((t) => {
-          if (t.x >= minX && t.x <= maxX && t.y >= minY && t.y <= maxY) {
-            found.push(...expandSelectionWithGroups(doc, { id: t.id, kind: 'text' }));
-          }
-        });
-        setSelectedItems(dedupeSelection(found));
+      if (maxX - minX > 4 || maxY - minY > 4) {
+        const found = selectElementsInRect(doc, it.marqueeStart, it.marqueeEnd);
+        const nextSelection = e.shiftKey
+          ? dedupeSelection([...selectedItems, ...found])
+          : found;
+        it.selectedItems = nextSelection;
+        setSelectedItems(nextSelection);
       }
       draw();
     }

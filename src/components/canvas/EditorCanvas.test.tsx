@@ -1,0 +1,178 @@
+import { fireEvent, render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
+import { ProjectProvider } from '../../context/ProjectContext';
+import type { CanvasInteractionState, ViewportState } from '../../types/editor';
+import type { SelectionRef } from '../../types/project';
+import { normalizeConduit, normalizeSymbol, normalizeText, normalizeWall } from '../../utils/normalize';
+import { EditorCanvas } from './EditorCanvas';
+
+function createInteractRef(): { current: CanvasInteractionState } {
+  return {
+    current: {
+      tool: 'select',
+      selectedItems: [],
+      isPanning: false,
+      isDragging: false,
+      dragHandle: { type: 'move' },
+      isDrawing: false,
+      isMarquee: false,
+      spacePressed: false,
+      dragStartScreen: { x: 0, y: 0 },
+      dragStartWorld: { x: 0, y: 0 },
+      dragSnapshot: null,
+      drawStart: null,
+      mouseWorld: { x: 0, y: 0 },
+      rulerStart: null,
+      rulerEnd: null,
+      rulerMeasuring: false,
+      areaStart: null,
+      areaEnd: null,
+      areaMeasuring: false,
+      marqueeStart: { x: 0, y: 0 },
+      marqueeEnd: { x: 0, y: 0 },
+      snapTarget: null,
+      smartGuides: [],
+      calibration: null,
+    },
+  };
+}
+
+describe('EditorCanvas marquee selection', () => {
+  it('selects multiple elements (symbols, walls, conduits, texts) by dragging a selection rectangle and supports Shift+drag', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      walls: [normalizeWall({ id: 'w1', x1: 100, y1: 120, x2: 240, y2: 120 })],
+      conduits: [
+        normalizeConduit({ id: 'c1', x1: 120, y1: 150, x2: 220, y2: 150, cx: 170, cy: 135 }),
+      ],
+      symbols: [
+        normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 140, y: 170 }),
+        normalizeSymbol({ id: 's2', type: 'outlet_low', x: 200, y: 170 }),
+        normalizeSymbol({ id: 's3', type: 'outlet_high', x: 420, y: 320 }),
+      ],
+      texts: [normalizeText({ id: 't1', x: 170, y: 200, label: 'SALA' })],
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
+
+    const canvasRef: { current: HTMLCanvasElement | null } = { current: null };
+    const viewRef: { current: ViewportState } = { current: { scale: 1, offsetX: 0, offsetY: 0 } };
+    const interactRef = createInteractRef();
+    const setSelectedItems = vi.fn();
+    const draw = vi.fn();
+
+    const { container, rerender } = render(
+      <ProjectProvider>
+        <EditorCanvas
+          canvasRef={canvasRef}
+          viewRef={viewRef}
+          interactRef={interactRef}
+          tool="select"
+          setTool={vi.fn()}
+          selectedItems={[]}
+          setSelectedItems={setSelectedItems}
+          zoomInput="100%"
+          setZoomInput={vi.fn()}
+          setZoomLevel={vi.fn()}
+          fitToScreen={vi.fn()}
+          screenToWorld={(sx, sy) => ({ x: sx, y: sy })}
+          addSymbolAt={vi.fn()}
+          handleImageFile={vi.fn()}
+          onOpenContextMenu={vi.fn()}
+          onCloseContextMenu={vi.fn()}
+          draw={draw}
+          leftHiddenDesktop={false}
+          rightHiddenDesktop={false}
+          calibration={null}
+          onUpdateCalibration={vi.fn()}
+          onApplyCalibration={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+
+    const dispatchPointer = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      init: MouseEventInit & { pointerId?: number }
+    ) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(ev, 'pointerId', { value: init.pointerId ?? 1 });
+      Object.defineProperty(ev, 'pointerType', { value: 'mouse' });
+      fireEvent(canvas, ev);
+    };
+
+    // Drag marquee over w1, c1, s1, s2, t1
+    dispatchPointer('pointerdown', { clientX: 80, clientY: 90, button: 0, pointerId: 1 });
+    expect(interactRef.current.isMarquee).toBe(true);
+
+    dispatchPointer('pointermove', { clientX: 260, clientY: 230, pointerId: 1 });
+    expect(interactRef.current.marqueeEnd).toEqual({ x: 260, y: 230 });
+
+    dispatchPointer('pointerup', { clientX: 260, clientY: 230, button: 0, pointerId: 1 });
+    expect(interactRef.current.isMarquee).toBe(false);
+
+    const firstSelection = setSelectedItems.mock.calls.at(-1)?.[0] as SelectionRef[];
+    expect(firstSelection).toEqual(
+      expect.arrayContaining([
+        { id: 'w1', kind: 'wall' },
+        { id: 'c1', kind: 'conduit' },
+        { id: 's1', kind: 'symbol' },
+        { id: 's2', kind: 'symbol' },
+        { id: 't1', kind: 'text' },
+      ])
+    );
+    expect(firstSelection).not.toContainEqual({ id: 's3', kind: 'symbol' });
+    // interactRef.current.selectedItems must already be synced synchronously for immediate redraw
+    expect(interactRef.current.selectedItems).toEqual(firstSelection);
+
+    // Shift+drag adds s3 to existing selection
+    rerender(
+      <ProjectProvider>
+        <EditorCanvas
+          canvasRef={canvasRef}
+          viewRef={viewRef}
+          interactRef={interactRef}
+          tool="select"
+          setTool={vi.fn()}
+          selectedItems={firstSelection}
+          setSelectedItems={setSelectedItems}
+          zoomInput="100%"
+          setZoomInput={vi.fn()}
+          setZoomLevel={vi.fn()}
+          fitToScreen={vi.fn()}
+          screenToWorld={(sx, sy) => ({ x: sx, y: sy })}
+          addSymbolAt={vi.fn()}
+          handleImageFile={vi.fn()}
+          onOpenContextMenu={vi.fn()}
+          onCloseContextMenu={vi.fn()}
+          draw={draw}
+          leftHiddenDesktop={false}
+          rightHiddenDesktop={false}
+          calibration={null}
+          onUpdateCalibration={vi.fn()}
+          onApplyCalibration={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    dispatchPointer('pointerdown', { clientX: 390, clientY: 290, button: 0, shiftKey: true, pointerId: 2 });
+    dispatchPointer('pointermove', { clientX: 460, clientY: 360, shiftKey: true, pointerId: 2 });
+    dispatchPointer('pointerup', { clientX: 460, clientY: 360, button: 0, shiftKey: true, pointerId: 2 });
+
+    const secondSelection = setSelectedItems.mock.calls.at(-1)?.[0] as SelectionRef[];
+    expect(secondSelection).toContainEqual({ id: 's1', kind: 'symbol' });
+    expect(secondSelection).toContainEqual({ id: 's3', kind: 'symbol' });
+  });
+});

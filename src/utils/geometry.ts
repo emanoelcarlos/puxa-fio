@@ -705,6 +705,206 @@ export function calibrateReferenceImageScale(
   };
 }
 
+export function segmentIntersectsRect(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number
+): boolean {
+  // Liang-Barsky line clipping against [minX, maxX] x [minY, maxY]
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+  const checks: Array<[number, number]> = [
+    [-dx, x1 - minX],
+    [dx, maxX - x1],
+    [-dy, y1 - minY],
+    [dy, maxY - y1],
+  ];
+
+  for (const [p, q] of checks) {
+    if (Math.abs(p) < 1e-9) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
+function getSymbolMarqueeBounds(
+  item: SymbolItem,
+  globalScale: number
+): { minX: number; minY: number; maxX: number; maxY: number } {
+  if (item.type === 'door' || item.type === 'window') {
+    const rad = ((item.rotation || 0) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const fx = item.flipX ? -1 : 1;
+    const fy = item.flipY ? -1 : 1;
+    const toWorld = (lx: number, ly: number): Point2D => {
+      const sx = lx * fx;
+      const sy = ly * fy;
+      return {
+        x: item.x + sx * cos - sy * sin,
+        y: item.y + sx * sin + sy * cos,
+      };
+    };
+
+    const pts: Point2D[] =
+      item.type === 'door'
+        ? (() => {
+            const r = Math.max(0.3, item.widthMeters || 0.8) * PIXELS_PER_METER;
+            return [
+              toWorld(0, 0),
+              toWorld(0, -r),
+              toWorld(r, 0),
+              toWorld(r * Math.SQRT1_2, -r * Math.SQRT1_2),
+            ];
+          })()
+        : (() => {
+            const hw = (Math.max(0.4, item.widthMeters || 1.2) * PIXELS_PER_METER) / 2;
+            return [
+              toWorld(-hw, -4),
+              toWorld(hw, -4),
+              toWorld(hw, 4),
+              toWorld(-hw, 4),
+            ];
+          })();
+
+    return {
+      minX: Math.min(...pts.map((p) => p.x)),
+      minY: Math.min(...pts.map((p) => p.y)),
+      maxX: Math.max(...pts.map((p) => p.x)),
+      maxY: Math.max(...pts.map((p) => p.y)),
+    };
+  }
+
+  const r = Math.max(8, 12 * getSymbolScale(item, globalScale));
+  return {
+    minX: item.x - r,
+    minY: item.y - r,
+    maxX: item.x + r,
+    maxY: item.y + r,
+  };
+}
+
+function rectsIntersect(
+  aMinX: number,
+  aMinY: number,
+  aMaxX: number,
+  aMaxY: number,
+  bMinX: number,
+  bMinY: number,
+  bMaxX: number,
+  bMaxY: number
+): boolean {
+  return aMinX <= bMaxX && aMaxX >= bMinX && aMinY <= bMaxY && aMaxY >= bMinY;
+}
+
+export function selectElementsInRect(
+  doc: ProjectDocument,
+  p1: Point2D,
+  p2: Point2D
+): SelectionRef[] {
+  const minX = Math.min(p1.x, p2.x);
+  const maxX = Math.max(p1.x, p2.x);
+  const minY = Math.min(p1.y, p2.y);
+  const maxY = Math.max(p1.y, p2.y);
+
+  const seen = new Set<string>();
+  const out: SelectionRef[] = [];
+  const addRef = (ref: SelectionRef) => {
+    for (const member of expandSelectionWithGroups(doc, ref)) {
+      const key = `${member.kind}:${member.id}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(member);
+      }
+    }
+  };
+
+  for (const entry of getAllLayeredItems(doc)) {
+    if (!isLayeredItemVisible(entry, doc.layerVisibility)) continue;
+
+    switch (entry.kind) {
+      case 'symbol': {
+        const b = getSymbolMarqueeBounds(entry.item, doc.globalSymbolScale);
+        if (rectsIntersect(b.minX, b.minY, b.maxX, b.maxY, minX, minY, maxX, maxY)) {
+          addRef({ id: entry.item.id, kind: 'symbol' });
+        }
+        break;
+      }
+
+      case 'wall': {
+        const w = entry.item;
+        if (segmentIntersectsRect(w.x1, w.y1, w.x2, w.y2, minX, minY, maxX, maxY)) {
+          addRef({ id: w.id, kind: 'wall' });
+        }
+        break;
+      }
+
+      case 'conduit': {
+        const c = entry.item;
+        const segments = 12;
+        let prevX = c.x1;
+        let prevY = c.y1;
+        let hit = false;
+        for (let i = 1; i <= segments; i++) {
+          const t = i / segments;
+          const inv = 1 - t;
+          const nx = inv * inv * c.x1 + 2 * inv * t * c.cx + t * t * c.x2;
+          const ny = inv * inv * c.y1 + 2 * inv * t * c.cy + t * t * c.y2;
+          if (segmentIntersectsRect(prevX, prevY, nx, ny, minX, minY, maxX, maxY)) {
+            hit = true;
+            break;
+          }
+          prevX = nx;
+          prevY = ny;
+        }
+        if (hit) addRef({ id: c.id, kind: 'conduit' });
+        break;
+      }
+
+      case 'text': {
+        const t = entry.item;
+        if (rectsIntersect(t.x - 36, t.y - 10, t.x + 36, t.y + 10, minX, minY, maxX, maxY)) {
+          addRef({ id: t.id, kind: 'text' });
+        }
+        break;
+      }
+
+      case 'image': {
+        const img = entry.item;
+        if (
+          !img.locked &&
+          img.x >= minX &&
+          img.x + img.width <= maxX &&
+          img.y >= minY &&
+          img.y + img.height <= maxY
+        ) {
+          addRef({ id: img.id, kind: 'image' });
+        }
+        break;
+      }
+    }
+  }
+
+  return out;
+}
+
 export function formatMeters(meters: number, decimals = 2): string {
   return meters.toFixed(decimals);
 }

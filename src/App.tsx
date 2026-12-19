@@ -114,10 +114,6 @@ function EditorWorkspace() {
   }, [tool]);
 
   useEffect(() => {
-    interactRef.current.selectedItems = selectedItems;
-  }, [selectedItems]);
-
-  useEffect(() => {
     interactRef.current.calibration = calibration;
   }, [calibration]);
 
@@ -167,6 +163,11 @@ function EditorWorkspace() {
       highlightedCircuit
     );
   }, [doc, isDark, highlightedCircuit]);
+
+  useEffect(() => {
+    interactRef.current.selectedItems = selectedItems;
+    draw();
+  }, [selectedItems, draw]);
 
   const screenToWorld = useCallback(
     (sx: number, sy: number): Point2D => ({
