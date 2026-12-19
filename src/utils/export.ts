@@ -1,7 +1,10 @@
-import { UNASSIGNED_ROOM } from '../constants/editor';
+import { drawSymbolShape } from '../canvas/drawSymbols';
+import { DEFAULT_TITLE_BLOCK, UNASSIGNED_ROOM } from '../constants/editor';
+import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type { ProjectSchedule, ViewportState } from '../types/editor';
 import type { ProjectDocument } from '../types/project';
 import { getConduitLabelPos } from './geometry';
+import { normalizeSymbol } from './normalize';
 import { computeScheduleAndBom } from './schedule';
 
 function escapeXml(value: string): string {
@@ -141,7 +144,54 @@ export interface ExportPngOptions {
   doc?: ProjectDocument;
   includeBom?: boolean;
   bomByRoom?: boolean;
+  includeLegend?: boolean;
+  includeTitleBlock?: boolean;
   isDark?: boolean;
+}
+
+export interface LegendBandLayout {
+  pad: number;
+  cols: number;
+  rows: number;
+  colGap: number;
+  cellW: number;
+  rowH: number;
+  totalH: number;
+}
+
+export function getUsedSymbolTypes(doc: ProjectDocument): string[] {
+  const present = new Set<string>();
+  for (const sym of doc.symbols) {
+    const meta = SYMBOL_CATALOG[sym.type];
+    if (meta && !meta.isArch) {
+      present.add(sym.type);
+    }
+  }
+  return Object.keys(SYMBOL_CATALOG).filter((type) => present.has(type));
+}
+
+export function computeLegendLayout(
+  logicalWidth: number,
+  symbolTypes: string[]
+): LegendBandLayout {
+  const pad = logicalWidth < 560 ? 18 : 28;
+  const colGap = 16;
+  const minCellW = 220;
+  const cols = Math.max(
+    1,
+    Math.min(4, Math.floor((logicalWidth - pad * 2 + colGap) / (minCellW + colGap)))
+  );
+  const cellW = (logicalWidth - pad * 2 - colGap * (cols - 1)) / cols;
+  const rowH = 34;
+  const rows = symbolTypes.length === 0 ? 1 : Math.ceil(symbolTypes.length / cols);
+  const totalH = pad + 26 + rows * rowH + pad;
+  return { pad, cols, rows, colGap, cellW, rowH, totalH };
+}
+
+export function getTitleBlockHeight(logicalWidth: number): number {
+  const pad = logicalWidth < 560 ? 18 : 28;
+  const compact = logicalWidth < 680;
+  return pad + (compact ? 148 : 96) + pad;
 }
 
 export interface WrappedBomItem {
@@ -357,12 +407,269 @@ export function computeBomFooterLayout(
   };
 }
 
-function buildBomCanvas(
+function drawClippedCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  baselineY: number,
+  maxW: number
+): void {
+  let display = text;
+  while (display.length > 3 && ctx.measureText(display).width > maxW) {
+    display = `${display.slice(0, -4)}...`;
+  }
+  ctx.fillText(display, x, baselineY);
+}
+
+export function drawLegendBand(
+  ctx: CanvasRenderingContext2D,
+  startY: number,
+  logicalW: number,
+  symbolTypes: string[],
+  layout: LegendBandLayout,
+  isDark: boolean
+): void {
+  const bgPanel = isDark ? '#0f172a' : '#ffffff';
+  const bgCell = isDark ? '#1e293b' : '#f8fafc';
+  const borderCol = isDark ? '#334155' : '#cbd5e1';
+  const dividerCol = isDark ? '#1e293b' : '#e2e8f0';
+  const textPrimary = isDark ? '#f8fafc' : '#0f172a';
+  const textMuted = isDark ? '#94a3b8' : '#64748b';
+
+  ctx.fillStyle = bgPanel;
+  ctx.fillRect(0, startY, logicalW, layout.totalH);
+  ctx.strokeStyle = borderCol;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, startY);
+  ctx.lineTo(logicalW, startY);
+  ctx.stroke();
+
+  const { pad, cols, colGap, cellW, rowH } = layout;
+  ctx.fillStyle = textMuted;
+  ctx.font = '700 11.5px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('LEGENDA DE SIMBOLOGIA NBR 5444', pad, startY + pad + 11);
+
+  const gridTop = startY + pad + 26;
+  if (symbolTypes.length === 0) {
+    ctx.fillStyle = textMuted;
+    ctx.font = '400 12.5px Inter, system-ui, sans-serif';
+    ctx.fillText('Nenhum símbolo elétrico na planta.', pad, gridTop + 18);
+    return;
+  }
+
+  symbolTypes.forEach((type, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const cx = pad + col * (cellW + colGap);
+    const cy = gridTop + row * rowH;
+
+    ctx.fillStyle = bgCell;
+    ctx.strokeStyle = dividerCol;
+    ctx.lineWidth = 1;
+    ctx.fillRect(cx, cy, cellW, rowH - 6);
+    ctx.strokeRect(cx, cy, cellW, rowH - 6);
+
+    const previewSym = normalizeSymbol({
+      id: `legend_${type}`,
+      type,
+      x: 0,
+      y: 0,
+      scale: 1,
+    });
+    const iconScale = 0.62;
+    ctx.save();
+    ctx.translate(cx + 18, cy + (rowH - 6) / 2);
+    ctx.scale(iconScale, iconScale);
+    drawSymbolShape(ctx, previewSym, iconScale, textPrimary, bgCell);
+    ctx.restore();
+
+    ctx.fillStyle = textPrimary;
+    ctx.font = '500 11.5px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    const label = SYMBOL_CATALOG[type]?.name || type;
+    drawClippedCanvasText(ctx, label, cx + 38, cy + (rowH - 6) / 2 + 4, Math.max(40, cellW - 44));
+  });
+}
+
+export function drawTitleBlockBand(
+  ctx: CanvasRenderingContext2D,
+  startY: number,
+  logicalW: number,
+  doc: ProjectDocument,
+  isDark: boolean
+): void {
+  const pad = logicalW < 560 ? 18 : 28;
+  const compact = logicalW < 680;
+  const boxH = compact ? 148 : 96;
+  const bandH = pad + boxH + pad;
+
+  const bgPanel = isDark ? '#0f172a' : '#ffffff';
+  const bgHeader = isDark ? '#1e293b' : '#f8fafc';
+  const borderCol = isDark ? '#475569' : '#334155';
+  const innerLine = isDark ? '#334155' : '#cbd5e1';
+  const textPrimary = isDark ? '#f8fafc' : '#0f172a';
+  const textMuted = isDark ? '#94a3b8' : '#64748b';
+  const accent = isDark ? '#FB923C' : '#C2410C';
+
+  ctx.fillStyle = bgPanel;
+  ctx.fillRect(0, startY, logicalW, bandH);
+  ctx.strokeStyle = innerLine;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(0, startY);
+  ctx.lineTo(logicalW, startY);
+  ctx.stroke();
+
+  const bx = pad;
+  const by = startY + pad;
+  const bw = logicalW - pad * 2;
+  const tb = { ...DEFAULT_TITLE_BLOCK, ...(doc.titleBlock || {}) };
+  const dateText = tb.date.trim() || new Date().toLocaleDateString('pt-BR');
+  const scaleText = tb.scale.trim() || '1:50';
+
+  ctx.fillStyle = bgPanel;
+  ctx.fillRect(bx, by, bw, boxH);
+
+  const drawField = (
+    fx: number,
+    fy: number,
+    fw: number,
+    label: string,
+    value: string,
+    highlight = false
+  ) => {
+    ctx.fillStyle = textMuted;
+    ctx.font = '700 9px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(label, fx + 8, fy + 13);
+
+    ctx.fillStyle = highlight ? accent : textPrimary;
+    ctx.font = highlight ? '700 12.5px Inter, system-ui, sans-serif' : '600 11.5px Inter, system-ui, sans-serif';
+    drawClippedCanvasText(ctx, value || '—', fx + 8, fy + 30, Math.max(24, fw - 16));
+  };
+
+  if (compact) {
+    const rowH = boxH / 4;
+    ctx.fillStyle = bgHeader;
+    ctx.fillRect(bx, by, bw, rowH);
+
+    // Row 1: Project + Brand
+    drawField(bx, by, bw - 108, 'PROJETO', doc.projectName || 'Projeto Elétrico', true);
+    drawBrandWatermarkBadge(ctx, bx + bw - 6, by + rowH - 3, isDark, false);
+
+    // Row 2: Client
+    drawField(bx, by + rowH, bw, 'CLIENTE', tb.client);
+    // Row 3: Address
+    drawField(bx, by + rowH * 2, bw, 'OBRA / ENDEREÇO', tb.address);
+    // Row 4: Engineer | CREA | Scale | Date
+    const w1 = bw * 0.42;
+    const w2 = bw * 0.24;
+    const w3 = bw * 0.14;
+    const w4 = bw - w1 - w2 - w3;
+    drawField(bx, by + rowH * 3, w1, 'RESPONSÁVEL TÉCNICO', tb.engineer);
+    drawField(bx + w1, by + rowH * 3, w2, 'CREA / CFT', tb.crea);
+    drawField(bx + w1 + w2, by + rowH * 3, w3, 'ESCALA', scaleText);
+    drawField(bx + w1 + w2 + w3, by + rowH * 3, w4, 'DATA', dateText);
+
+    ctx.strokeStyle = innerLine;
+    ctx.lineWidth = 1;
+    for (let r = 1; r < 4; r++) {
+      ctx.beginPath();
+      ctx.moveTo(bx, by + rowH * r);
+      ctx.lineTo(bx + bw, by + rowH * r);
+      ctx.stroke();
+    }
+    [w1, w1 + w2, w1 + w2 + w3].forEach((vx) => {
+      ctx.beginPath();
+      ctx.moveTo(bx + vx, by + rowH * 3);
+      ctx.lineTo(bx + vx, by + boxH);
+      ctx.stroke();
+    });
+  } else {
+    const brandW = 148;
+    const mainW = bw - brandW;
+    const halfH = boxH / 2;
+
+    ctx.fillStyle = bgHeader;
+    ctx.fillRect(bx, by, brandW, boxH);
+
+    // Brand cell on left
+    drawBrandLogoOnCanvas(ctx, bx + 14, by + 16, 26);
+    ctx.textAlign = 'left';
+    ctx.font = '700 15px "Space Grotesk", Inter, system-ui, sans-serif';
+    const puxaW = ctx.measureText('Puxa').width;
+    ctx.fillStyle = textPrimary;
+    ctx.fillText('Puxa', bx + 48, by + 35);
+    ctx.fillStyle = '#EA580C';
+    ctx.fillText('Fio', bx + 48 + puxaW, by + 35);
+
+    ctx.fillStyle = textMuted;
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    ctx.fillText('NBR 5410 / 5444', bx + 14, by + 62);
+    ctx.fillText('PRANCHA ELÉTRICA', bx + 14, by + 78);
+
+    // Top row: Project | Client | Address
+    const c1 = mainW * 0.34;
+    const c2 = mainW * 0.30;
+    const c3 = mainW - c1 - c2;
+    drawField(bx + brandW, by + 4, c1, 'PROJETO', doc.projectName || 'Projeto Elétrico', true);
+    drawField(bx + brandW + c1, by + 4, c2, 'CLIENTE', tb.client);
+    drawField(bx + brandW + c1 + c2, by + 4, c3, 'OBRA / ENDEREÇO', tb.address);
+
+    // Bottom row: Engineer | CREA | Scale | Date
+    const b1 = mainW * 0.42;
+    const b2 = mainW * 0.24;
+    const b3 = mainW * 0.14;
+    const b4 = mainW - b1 - b2 - b3;
+    drawField(bx + brandW, by + halfH + 4, b1, 'RESPONSÁVEL TÉCNICO', tb.engineer);
+    drawField(bx + brandW + b1, by + halfH + 4, b2, 'CREA / CFT', tb.crea);
+    drawField(bx + brandW + b1 + b2, by + halfH + 4, b3, 'ESCALA', scaleText);
+    drawField(bx + brandW + b1 + b2 + b3, by + halfH + 4, b4, 'DATA', dateText);
+
+    ctx.strokeStyle = innerLine;
+    ctx.lineWidth = 1;
+    // Vertical brand separator
+    ctx.beginPath();
+    ctx.moveTo(bx + brandW, by);
+    ctx.lineTo(bx + brandW, by + boxH);
+    // Horizontal middle divider
+    ctx.moveTo(bx + brandW, by + halfH);
+    ctx.lineTo(bx + bw, by + halfH);
+    // Top row vertical dividers
+    ctx.moveTo(bx + brandW + c1, by);
+    ctx.lineTo(bx + brandW + c1, by + halfH);
+    ctx.moveTo(bx + brandW + c1 + c2, by);
+    ctx.lineTo(bx + brandW + c1 + c2, by + halfH);
+    // Bottom row vertical dividers
+    ctx.moveTo(bx + brandW + b1, by + halfH);
+    ctx.lineTo(bx + brandW + b1, by + boxH);
+    ctx.moveTo(bx + brandW + b1 + b2, by + halfH);
+    ctx.lineTo(bx + brandW + b1 + b2, by + boxH);
+    ctx.moveTo(bx + brandW + b1 + b2 + b3, by + halfH);
+    ctx.lineTo(bx + brandW + b1 + b2 + b3, by + boxH);
+    ctx.stroke();
+  }
+
+  // Outer technical border (ABNT double frame feel)
+  ctx.strokeStyle = borderCol;
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(bx, by, bw, boxH);
+}
+
+function buildTechnicalSheetCanvas(
   sourceCanvas: HTMLCanvasElement,
   doc: ProjectDocument,
-  bomByRoom: boolean,
-  isDark: boolean
+  options: {
+    includeBom: boolean;
+    bomByRoom: boolean;
+    includeLegend: boolean;
+    includeTitleBlock: boolean;
+    isDark: boolean;
+  }
 ): HTMLCanvasElement {
+  const { includeBom, bomByRoom, includeLegend, includeTitleBlock, isDark } = options;
   const schedule = computeScheduleAndBom(doc);
   const dpr = Math.max(1, window.devicePixelRatio || 1);
   const logicalW = Math.max(320, sourceCanvas.width / dpr);
@@ -371,12 +678,23 @@ function buildBomCanvas(
   const measureCanvas = document.createElement('canvas');
   const mctx = measureCanvas.getContext('2d');
   if (mctx) mctx.font = '400 13px Inter, system-ui, sans-serif';
-  const measureBodyText = (value: string) => (mctx ? mctx.measureText(value).width : value.length * 7.2);
+  const measureBodyText = (value: string) =>
+    mctx ? mctx.measureText(value).width : value.length * 7.2;
 
-  const layout = computeBomFooterLayout(logicalW, schedule, bomByRoom, measureBodyText);
+  const symbolTypes = includeLegend ? getUsedSymbolTypes(doc) : [];
+  const legendLayout = includeLegend ? computeLegendLayout(logicalW, symbolTypes) : null;
+  const bomLayout = includeBom
+    ? computeBomFooterLayout(logicalW, schedule, bomByRoom, measureBodyText)
+    : null;
+  const titleBlockH = includeTitleBlock ? getTitleBlockHeight(logicalW) : 0;
+
+  // Omit duplicate signature strip inside BOM if title block is present
+  const bomBandH = bomLayout ? (includeTitleBlock ? bomLayout.footerH - 38 : bomLayout.footerH) : 0;
+  const standaloneBrandStripH = !includeBom && !includeTitleBlock ? 46 : 0;
 
   const totalW = logicalW;
-  const totalH = logicalH + layout.footerH;
+  const totalH =
+    logicalH + (legendLayout?.totalH || 0) + bomBandH + titleBlockH + standaloneBrandStripH;
 
   const out = document.createElement('canvas');
   out.width = Math.round(totalW * dpr);
@@ -400,165 +718,196 @@ function buildBomCanvas(
   ctx.fillRect(0, 0, totalW, totalH);
   ctx.drawImage(sourceCanvas, 0, 0, logicalW, logicalH);
 
-  // Footer documentation band (technical sheet style)
-  const fy = logicalH;
-  ctx.fillStyle = bgPanel;
-  ctx.fillRect(0, fy, totalW, layout.footerH);
-  ctx.strokeStyle = borderCol;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(0, fy);
-  ctx.lineTo(totalW, fy);
-  ctx.stroke();
+  let cursorY = logicalH;
 
-  const { pad, colGap, colW, lineH, blockGap, headerBarH, stackedHeader } = layout;
-
-  // Footer header bar
-  ctx.fillStyle = bgCard;
-  ctx.fillRect(pad, fy + pad, totalW - pad * 2, headerBarH);
-  ctx.strokeStyle = dividerCol;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(pad, fy + pad, totalW - pad * 2, headerBarH);
-
-  const drawClippedText = (text: string, x: number, baselineY: number, maxW: number) => {
-    let display = text;
-    while (display.length > 3 && ctx.measureText(display).width > maxW) {
-      display = `${display.slice(0, -4)}...`;
-    }
-    ctx.fillText(display, x, baselineY);
-  };
-
-  const title = doc.projectName || 'Projeto Elétrico';
-  const summaryText = `Total: ${schedule.totalVA} VA   |   Luz: ${schedule.lights}   |   Tomadas: ${schedule.outlets}   |   Eletrodutos: ${schedule.conduitMeters.toFixed(1)} m`;
-
-  if (stackedHeader) {
-    ctx.fillStyle = textPrimary;
-    ctx.font = '700 15px Inter, system-ui, sans-serif';
-    drawClippedText(title, pad + 14, fy + pad + 26, totalW - pad * 2 - 28);
-
-    ctx.fillStyle = accent;
-    ctx.font = '700 12px "JetBrains Mono", monospace';
-    drawClippedText(summaryText, pad + 14, fy + pad + 52, totalW - pad * 2 - 28);
-  } else {
-    ctx.fillStyle = accent;
-    ctx.font = '700 13.5px "JetBrains Mono", monospace';
-    const summaryWidth = ctx.measureText(summaryText).width;
-    ctx.textAlign = 'right';
-    ctx.fillText(summaryText, totalW - pad - 18, fy + pad + 34);
-    ctx.textAlign = 'left';
-
-    ctx.fillStyle = textPrimary;
-    ctx.font = '700 16px Inter, system-ui, sans-serif';
-    const titleMaxW = Math.max(160, totalW - pad * 2 - summaryWidth - 56);
-    drawClippedText(title, pad + 18, fy + pad + 34, titleMaxW);
+  // 1. Optional Automatic NBR Symbol Legend
+  if (legendLayout) {
+    drawLegendBand(ctx, cursorY, logicalW, symbolTypes, legendLayout, isDark);
+    cursorY += legendLayout.totalH;
   }
 
-  // Multi-column body
-  const colsTop = fy + pad + headerBarH + 22;
-  layout.columns.forEach((col, ci) => {
-    const cx = pad + ci * (colW + colGap);
-    let y = colsTop;
+  // 2. Optional Load Schedule + Bill of Materials
+  if (bomLayout) {
+    const fy = cursorY;
+    ctx.fillStyle = bgPanel;
+    ctx.fillRect(0, fy, totalW, bomBandH);
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, fy);
+    ctx.lineTo(totalW, fy);
+    ctx.stroke();
 
-    if (ci > 0) {
+    const { pad, colGap, colW, lineH, blockGap, headerBarH, stackedHeader } = bomLayout;
+
+    // Footer header bar
+    ctx.fillStyle = bgCard;
+    ctx.fillRect(pad, fy + pad, totalW - pad * 2, headerBarH);
+    ctx.strokeStyle = dividerCol;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(pad, fy + pad, totalW - pad * 2, headerBarH);
+
+    const drawClippedText = (text: string, x: number, baselineY: number, maxW: number) =>
+      drawClippedCanvasText(ctx, text, x, baselineY, maxW);
+
+    const title = doc.projectName || 'Projeto Elétrico';
+    const summaryText = `Total: ${schedule.totalVA} VA   |   Luz: ${schedule.lights}   |   Tomadas: ${schedule.outlets}   |   Eletrodutos: ${schedule.conduitMeters.toFixed(1)} m`;
+
+    if (stackedHeader) {
+      ctx.fillStyle = textPrimary;
+      ctx.font = '700 15px Inter, system-ui, sans-serif';
+      drawClippedText(title, pad + 14, fy + pad + 26, totalW - pad * 2 - 28);
+
+      ctx.fillStyle = accent;
+      ctx.font = '700 12px "JetBrains Mono", monospace';
+      drawClippedText(summaryText, pad + 14, fy + pad + 52, totalW - pad * 2 - 28);
+    } else {
+      ctx.fillStyle = accent;
+      ctx.font = '700 13.5px "JetBrains Mono", monospace';
+      const summaryWidth = ctx.measureText(summaryText).width;
+      ctx.textAlign = 'right';
+      ctx.fillText(summaryText, totalW - pad - 18, fy + pad + 34);
+      ctx.textAlign = 'left';
+
+      ctx.fillStyle = textPrimary;
+      ctx.font = '700 16px Inter, system-ui, sans-serif';
+      const titleMaxW = Math.max(160, totalW - pad * 2 - summaryWidth - 56);
+      drawClippedText(title, pad + 18, fy + pad + 34, titleMaxW);
+    }
+
+    // Multi-column body
+    const colsTop = fy + pad + headerBarH + 22;
+    const colBottomY = fy + bomBandH - pad - (includeTitleBlock ? 0 : 38);
+    bomLayout.columns.forEach((col, ci) => {
+      const cx = pad + ci * (colW + colGap);
+      let y = colsTop;
+
+      if (ci > 0) {
+        ctx.strokeStyle = dividerCol;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - colGap / 2, colsTop - 4);
+        ctx.lineTo(cx - colGap / 2, colBottomY);
+        ctx.stroke();
+      }
+
+      for (const block of col.blocks) {
+        if (block.type === 'circuits') {
+          ctx.fillStyle = textMuted;
+          ctx.font = '700 11.5px Inter, system-ui, sans-serif';
+          ctx.fillText('CIRCUITOS (QUADRO)', cx, y + 12);
+          y += 28;
+
+          if (block.circuitKeys.length === 0) {
+            ctx.fillStyle = textMuted;
+            ctx.font = '400 13px Inter, system-ui, sans-serif';
+            ctx.fillText('Nenhum circuito definido.', cx, y);
+            y += lineH + blockGap;
+          } else {
+            ctx.fillStyle = bgCard;
+            ctx.fillRect(cx, y - 14, colW, 22);
+            ctx.fillStyle = textMuted;
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText('CIRC', cx + 6, y);
+            ctx.fillText('V', cx + 52, y);
+            ctx.textAlign = 'right';
+            ctx.fillText('POTÊNCIA', cx + colW - 110, y);
+            ctx.fillText('I / DISJ.', cx + colW - 6, y);
+            ctx.textAlign = 'left';
+            y += 24;
+
+            for (const key of block.circuitKeys) {
+              const c = schedule.circuits[key];
+              ctx.fillStyle = accent;
+              ctx.font = '700 12px "JetBrains Mono", monospace';
+              ctx.fillText(key, cx + 6, y);
+              ctx.fillStyle = textMuted;
+              ctx.font = '500 11.5px "JetBrains Mono", monospace';
+              ctx.fillText(`${c.voltage}V`, cx + 52, y);
+              ctx.fillStyle = textPrimary;
+              ctx.font = '400 12px "JetBrains Mono", monospace';
+              ctx.textAlign = 'right';
+              ctx.fillText(`${c.va} VA`, cx + colW - 110, y);
+              ctx.fillText(`${c.currentAmps.toFixed(1)}A / ${c.suggestedBreakerAmps}A`, cx + colW - 6, y);
+              ctx.textAlign = 'left';
+              y += 24;
+            }
+            y += blockGap + 4;
+          }
+        } else if (block.type === 'empty-bom') {
+          ctx.fillStyle = textMuted;
+          ctx.font = '700 11.5px Inter, system-ui, sans-serif';
+          ctx.fillText(block.heading, cx, y + 12);
+          y += 28;
+          ctx.fillStyle = textMuted;
+          ctx.font = '400 13px Inter, system-ui, sans-serif';
+          ctx.fillText(block.message, cx, y);
+          y += lineH + blockGap;
+        } else {
+          ctx.fillStyle = block.isRoom ? accent : textMuted;
+          ctx.font = '700 11.5px Inter, system-ui, sans-serif';
+          drawClippedText(block.heading, cx, y + 12, colW);
+          y += 26;
+
+          for (const item of block.items) {
+            ctx.fillStyle = textPrimary;
+            ctx.font = '400 13px Inter, system-ui, sans-serif';
+            item.lines.forEach((line, li) => {
+              ctx.fillText(line, cx, y + li * lineH);
+            });
+            ctx.fillStyle = accent;
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(item.qty, cx + colW, y);
+            ctx.textAlign = 'left';
+            y += item.lines.length * lineH + 4;
+          }
+          y += blockGap;
+        }
+      }
+    });
+
+    if (!includeTitleBlock) {
+      const brandDividerY = fy + bomBandH - pad - 34;
       ctx.strokeStyle = dividerCol;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(cx - colGap / 2, colsTop - 4);
-      ctx.lineTo(cx - colGap / 2, fy + layout.footerH - pad - 38);
+      ctx.moveTo(pad, brandDividerY);
+      ctx.lineTo(totalW - pad, brandDividerY);
       ctx.stroke();
+
+      ctx.fillStyle = textMuted;
+      ctx.font = '500 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('Planta Elétrica Predial NBR 5410 / 5444', pad, brandDividerY + 23);
+
+      drawBrandWatermarkBadge(ctx, totalW - pad, fy + bomBandH - pad + 4, isDark, false);
     }
 
-    for (const block of col.blocks) {
-      if (block.type === 'circuits') {
-        ctx.fillStyle = textMuted;
-        ctx.font = '700 11.5px Inter, system-ui, sans-serif';
-        ctx.fillText('CIRCUITOS (QUADRO)', cx, y + 12);
-        y += 28;
+    cursorY += bomBandH;
+  }
 
-        if (block.circuitKeys.length === 0) {
-          ctx.fillStyle = textMuted;
-          ctx.font = '400 13px Inter, system-ui, sans-serif';
-          ctx.fillText('Nenhum circuito definido.', cx, y);
-          y += lineH + blockGap;
-        } else {
-          ctx.fillStyle = bgCard;
-          ctx.fillRect(cx, y - 14, colW, 22);
-          ctx.fillStyle = textMuted;
-          ctx.font = '700 11px "JetBrains Mono", monospace';
-          ctx.fillText('CIRC', cx + 6, y);
-          ctx.fillText('V', cx + 52, y);
-          ctx.textAlign = 'right';
-          ctx.fillText('POTÊNCIA', cx + colW - 110, y);
-          ctx.fillText('I / DISJ.', cx + colW - 6, y);
-          ctx.textAlign = 'left';
-          y += 24;
+  // 3. Optional ABNT Technical Title Block
+  if (includeTitleBlock) {
+    drawTitleBlockBand(ctx, cursorY, logicalW, doc, isDark);
+    cursorY += titleBlockH;
+  } else if (standaloneBrandStripH > 0) {
+    const pad = logicalW < 560 ? 18 : 28;
+    ctx.fillStyle = bgPanel;
+    ctx.fillRect(0, cursorY, totalW, standaloneBrandStripH);
+    ctx.strokeStyle = dividerCol;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pad, cursorY);
+    ctx.lineTo(totalW - pad, cursorY);
+    ctx.stroke();
 
-          for (const key of block.circuitKeys) {
-            const c = schedule.circuits[key];
-            ctx.fillStyle = accent;
-            ctx.font = '700 12px "JetBrains Mono", monospace';
-            ctx.fillText(key, cx + 6, y);
-            ctx.fillStyle = textMuted;
-            ctx.font = '500 11.5px "JetBrains Mono", monospace';
-            ctx.fillText(`${c.voltage}V`, cx + 52, y);
-            ctx.fillStyle = textPrimary;
-            ctx.font = '400 12px "JetBrains Mono", monospace';
-            ctx.textAlign = 'right';
-            ctx.fillText(`${c.va} VA`, cx + colW - 110, y);
-            ctx.fillText(`${c.currentAmps.toFixed(1)}A / ${c.suggestedBreakerAmps}A`, cx + colW - 6, y);
-            ctx.textAlign = 'left';
-            y += 24;
-          }
-          y += blockGap + 4;
-        }
-      } else if (block.type === 'empty-bom') {
-        ctx.fillStyle = textMuted;
-        ctx.font = '700 11.5px Inter, system-ui, sans-serif';
-        ctx.fillText(block.heading, cx, y + 12);
-        y += 28;
-        ctx.fillStyle = textMuted;
-        ctx.font = '400 13px Inter, system-ui, sans-serif';
-        ctx.fillText(block.message, cx, y);
-        y += lineH + blockGap;
-      } else {
-        ctx.fillStyle = block.isRoom ? accent : textMuted;
-        ctx.font = '700 11.5px Inter, system-ui, sans-serif';
-        drawClippedText(block.heading, cx, y + 12, colW);
-        y += 26;
-
-        for (const item of block.items) {
-          ctx.fillStyle = textPrimary;
-          ctx.font = '400 13px Inter, system-ui, sans-serif';
-          item.lines.forEach((line, li) => {
-            ctx.fillText(line, cx, y + li * lineH);
-          });
-          ctx.fillStyle = accent;
-          ctx.font = '700 13px "JetBrains Mono", monospace';
-          ctx.textAlign = 'right';
-          ctx.fillText(item.qty, cx + colW, y);
-          ctx.textAlign = 'left';
-          y += item.lines.length * lineH + 4;
-        }
-        y += blockGap;
-      }
-    }
-  });
-
-  // Footer signature strip with PuxaFio brand logo
-  const brandDividerY = fy + layout.footerH - pad - 34;
-  ctx.strokeStyle = dividerCol;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(pad, brandDividerY);
-  ctx.lineTo(totalW - pad, brandDividerY);
-  ctx.stroke();
-
-  ctx.fillStyle = textMuted;
-  ctx.font = '500 11px "JetBrains Mono", monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText('Planta Elétrica Predial NBR 5410 / 5444', pad, brandDividerY + 23);
-
-  drawBrandWatermarkBadge(ctx, totalW - pad, fy + layout.footerH - pad + 4, isDark, false);
+    ctx.fillStyle = textMuted;
+    ctx.font = '500 11px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('Planta Elétrica Predial NBR 5410 / 5444', pad, cursorY + 27);
+    drawBrandWatermarkBadge(ctx, totalW - pad, cursorY + standaloneBrandStripH - 6, isDark, false);
+  }
 
   return out;
 }
@@ -567,8 +916,17 @@ export function buildExportPngCanvas(
   canvas: HTMLCanvasElement,
   options?: ExportPngOptions
 ): HTMLCanvasElement {
-  if (options?.includeBom && options.doc) {
-    return buildBomCanvas(canvas, options.doc, Boolean(options.bomByRoom), Boolean(options.isDark));
+  if (
+    options?.doc &&
+    (options.includeBom || options.includeLegend || options.includeTitleBlock)
+  ) {
+    return buildTechnicalSheetCanvas(canvas, options.doc, {
+      includeBom: Boolean(options.includeBom),
+      bomByRoom: Boolean(options.bomByRoom),
+      includeLegend: Boolean(options.includeLegend),
+      includeTitleBlock: Boolean(options.includeTitleBlock),
+      isDark: Boolean(options.isDark),
+    });
   }
   return buildBrandedPlanCanvas(canvas, Boolean(options?.isDark));
 }

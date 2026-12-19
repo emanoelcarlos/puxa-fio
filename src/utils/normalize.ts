@@ -1,4 +1,4 @@
-import { DEFAULT_LAYER_VISIBILITY, EMPTY_PROJECT_STATE } from '../constants/editor';
+import { DEFAULT_LAYER_VISIBILITY, DEFAULT_TITLE_BLOCK, EMPTY_PROJECT_STATE } from '../constants/editor';
 import type {
   ConduitItem,
   ConduitStyle,
@@ -224,6 +224,10 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
     layerVisibility: {
       ...DEFAULT_LAYER_VISIBILITY,
       ...(raw.layerVisibility || {}),
+    },
+    titleBlock: {
+      ...DEFAULT_TITLE_BLOCK,
+      ...(raw.titleBlock || {}),
     },
     images: (raw.images || []).map(normalizeImage),
     walls: (raw.walls || []).map(normalizeWall),

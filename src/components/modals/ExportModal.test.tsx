@@ -51,4 +51,62 @@ describe('ExportModal', () => {
     await user.click(screen.getByRole('button', { name: /Planilha CSV/i }));
     expect(onExportCsv).toHaveBeenCalledTimes(1);
   });
+
+  it('toggles NBR legend and technical title block fields in ExportModal', async () => {
+    const user = userEvent.setup();
+    const setIncludeLegendPng = vi.fn();
+    const setIncludeTitleBlockPng = vi.fn();
+    const onChangeTitleBlock = vi.fn();
+
+    const { rerender } = render(
+      <ExportModal
+        open
+        onClose={vi.fn()}
+        includeBomPng={true}
+        setIncludeBomPng={vi.fn()}
+        bomByRoomPng={false}
+        setBomByRoomPng={vi.fn()}
+        includeLegendPng={false}
+        setIncludeLegendPng={setIncludeLegendPng}
+        includeTitleBlockPng={false}
+        setIncludeTitleBlockPng={setIncludeTitleBlockPng}
+        onChangeTitleBlock={onChangeTitleBlock}
+        onExportPng={vi.fn()}
+        onExportSvg={vi.fn()}
+        onExportCsv={vi.fn()}
+        onExportJson={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByLabelText('Cliente')).not.toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('Incluir legenda de simbologia NBR'));
+    expect(setIncludeLegendPng).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByLabelText('Incluir carimbo técnico (selo)'));
+    expect(setIncludeTitleBlockPng).toHaveBeenCalledWith(true);
+
+    rerender(
+      <ExportModal
+        open
+        onClose={vi.fn()}
+        includeBomPng={true}
+        setIncludeBomPng={vi.fn()}
+        bomByRoomPng={false}
+        setBomByRoomPng={vi.fn()}
+        includeLegendPng={true}
+        setIncludeLegendPng={setIncludeLegendPng}
+        includeTitleBlockPng={true}
+        setIncludeTitleBlockPng={setIncludeTitleBlockPng}
+        onChangeTitleBlock={onChangeTitleBlock}
+        onExportPng={vi.fn()}
+        onExportSvg={vi.fn()}
+        onExportCsv={vi.fn()}
+        onExportJson={vi.fn()}
+      />
+    );
+
+    await user.type(screen.getByLabelText('Cliente'), 'A');
+    expect(onChangeTitleBlock).toHaveBeenCalledWith({ client: 'A' });
+  });
 });

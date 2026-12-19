@@ -1,4 +1,4 @@
-import type { ProjectDocument } from '../types/project';
+import type { ProjectDocument, TitleBlockInfo } from '../types/project';
 
 export const PIXELS_PER_METER = 60;
 export const STORAGE_KEY = 'eletrocad_nbr_v3';
@@ -15,6 +15,15 @@ export const DEFAULT_LAYER_VISIBILITY = {
   images: true,
 };
 
+export const DEFAULT_TITLE_BLOCK: TitleBlockInfo = {
+  client: '',
+  address: '',
+  engineer: '',
+  crea: '',
+  scale: '1:50',
+  date: '',
+};
+
 export const EMPTY_PROJECT_STATE: ProjectDocument = {
   projectName: 'Projeto Elétrico',
   gridStepMeters: 0.25,
@@ -25,6 +34,7 @@ export const EMPTY_PROJECT_STATE: ProjectDocument = {
   defaultVoltage: 127,
   circuitVoltages: {},
   layerVisibility: { ...DEFAULT_LAYER_VISIBILITY },
+  titleBlock: { ...DEFAULT_TITLE_BLOCK },
   images: [],
   walls: [],
   symbols: [],

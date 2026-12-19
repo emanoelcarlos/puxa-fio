@@ -1,3 +1,5 @@
+import { DEFAULT_TITLE_BLOCK } from '../../constants/editor';
+import type { TitleBlockInfo } from '../../types/project';
 import { Modal } from '../common/Modal';
 
 interface ExportModalProps {
@@ -7,6 +9,12 @@ interface ExportModalProps {
   setIncludeBomPng: (value: boolean) => void;
   bomByRoomPng: boolean;
   setBomByRoomPng: (value: boolean) => void;
+  includeLegendPng?: boolean;
+  setIncludeLegendPng?: (value: boolean) => void;
+  includeTitleBlockPng?: boolean;
+  setIncludeTitleBlockPng?: (value: boolean) => void;
+  titleBlock?: TitleBlockInfo;
+  onChangeTitleBlock?: (patch: Partial<TitleBlockInfo>) => void;
   onExportPng: () => void;
   onExportSvg: () => void;
   onExportCsv: () => void;
@@ -20,6 +28,12 @@ export function ExportModal({
   setIncludeBomPng,
   bomByRoomPng,
   setBomByRoomPng,
+  includeLegendPng = false,
+  setIncludeLegendPng,
+  includeTitleBlockPng = false,
+  setIncludeTitleBlockPng,
+  titleBlock = DEFAULT_TITLE_BLOCK,
+  onChangeTitleBlock,
   onExportPng,
   onExportSvg,
   onExportCsv,
@@ -27,7 +41,7 @@ export function ExportModal({
 }: ExportModalProps) {
   return (
     <Modal open={open} onClose={onClose} title="Exportar Projeto">
-      <div className="space-y-2.5">
+      <div className="space-y-2.5 max-h-[75vh] overflow-y-auto pr-0.5">
         <div className="rounded-xl border border-slate-200 dark:border-slate-700 has-[>button:hover]:border-[#EA580C] overflow-hidden transition">
           <button
             type="button"
@@ -62,6 +76,82 @@ export function ExportModal({
                 />
                 <span>Listar materiais por cômodo</span>
               </label>
+            )}
+            {setIncludeLegendPng && (
+              <label className="flex items-center gap-2 text-[11px] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeLegendPng}
+                  onChange={(e) => setIncludeLegendPng(e.target.checked)}
+                  className="rounded accent-[#EA580C]"
+                />
+                <span>Incluir legenda de simbologia NBR</span>
+              </label>
+            )}
+            {setIncludeTitleBlockPng && (
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-[11px] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeTitleBlockPng}
+                    onChange={(e) => setIncludeTitleBlockPng(e.target.checked)}
+                    className="rounded accent-[#EA580C]"
+                  />
+                  <span>Incluir carimbo técnico (selo)</span>
+                </label>
+                {includeTitleBlockPng && onChangeTitleBlock && (
+                  <div className="grid grid-cols-2 gap-1.5 pl-5 pt-0.5">
+                    <input
+                      type="text"
+                      aria-label="Cliente"
+                      placeholder="Cliente"
+                      value={titleBlock.client}
+                      onChange={(e) => onChangeTitleBlock({ client: e.target.value })}
+                      className="px-2 py-1 text-[11px] rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      aria-label="Obra / Endereço"
+                      placeholder="Obra / Endereço"
+                      value={titleBlock.address}
+                      onChange={(e) => onChangeTitleBlock({ address: e.target.value })}
+                      className="px-2 py-1 text-[11px] rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      aria-label="Responsável Técnico"
+                      placeholder="Responsável Técnico"
+                      value={titleBlock.engineer}
+                      onChange={(e) => onChangeTitleBlock({ engineer: e.target.value })}
+                      className="px-2 py-1 text-[11px] rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      aria-label="CREA / CFT"
+                      placeholder="CREA / CFT"
+                      value={titleBlock.crea}
+                      onChange={(e) => onChangeTitleBlock({ crea: e.target.value })}
+                      className="px-2 py-1 text-[11px] font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      aria-label="Escala"
+                      placeholder="Escala (ex: 1:50)"
+                      value={titleBlock.scale}
+                      onChange={(e) => onChangeTitleBlock({ scale: e.target.value })}
+                      className="px-2 py-1 text-[11px] font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      aria-label="Data"
+                      placeholder="Data (automática)"
+                      value={titleBlock.date}
+                      onChange={(e) => onChangeTitleBlock({ date: e.target.value })}
+                      className="px-2 py-1 text-[11px] font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                    />
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>

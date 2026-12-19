@@ -26,6 +26,15 @@ export interface LayerVisibility {
   images: boolean;
 }
 
+export interface TitleBlockInfo {
+  client: string;
+  address: string;
+  engineer: string;
+  crea: string;
+  scale: string;
+  date: string;
+}
+
 export interface SymbolMeta {
   category: SymbolCategory;
   name: string;
@@ -141,6 +150,7 @@ export interface ProjectDocument {
   defaultVoltage: CircuitVoltage;
   circuitVoltages: Record<string, CircuitVoltage>;
   layerVisibility: LayerVisibility;
+  titleBlock?: TitleBlockInfo;
   images: ReferenceImageItem[];
   walls: WallItem[];
   symbols: SymbolItem[];

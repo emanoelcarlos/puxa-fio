@@ -5,7 +5,11 @@ import {
   buildProjectSvgMarkup,
   buildScheduleCsvContent,
   computeBomFooterLayout,
+  computeLegendLayout,
   drawBrandWatermarkBadge,
+  drawLegendBand,
+  drawTitleBlockBand,
+  getUsedSymbolTypes,
 } from './export';
 import { computeScheduleAndBom } from './schedule';
 
@@ -110,5 +114,74 @@ describe('export utilities', () => {
     expect(csv).toContain('Ponto de Luz no Teto;8');
     expect(csv).toContain('LISTA DE MATERIAIS (POR CÔMODO)');
     expect(csv).toContain('COZINHA;Ponto de Luz no Teto;1');
+  });
+
+  it('extracts unique electrical symbols for the NBR legend and renders legend + title block bands', () => {
+    const doc = createDefaultExampleProject();
+    doc.titleBlock = {
+      client: 'Maria Silva',
+      address: 'Rua das Flores, 120',
+      engineer: 'Eng. João Costa',
+      crea: 'CREA-SP 123456',
+      scale: '1:50',
+      date: '19/12/2026',
+    };
+
+    const used = getUsedSymbolTypes(doc);
+    expect(used).toContain('light_ceiling');
+    expect(used).toContain('outlet_low');
+    expect(used).toContain('qdc');
+    expect(used).not.toContain('door');
+    expect(used).not.toContain('window');
+
+    const legendLayout = computeLegendLayout(1100, used);
+    expect(legendLayout.cols).toBe(4);
+    expect(legendLayout.rows).toBe(Math.ceil(used.length / 4));
+
+    const fillText = vi.fn();
+    const mockCtx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      rotate: vi.fn(),
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      clip: vi.fn(),
+      rect: vi.fn(),
+      roundRect: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      bezierCurveTo: vi.fn(),
+      arc: vi.fn(),
+      setLineDash: vi.fn(),
+      fillText,
+      measureText: (t: string) => ({ width: t.length * 7 }),
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+    } as unknown as CanvasRenderingContext2D;
+
+    drawLegendBand(mockCtx, 0, 1100, used, legendLayout, false);
+    expect(fillText).toHaveBeenCalledWith('LEGENDA DE SIMBOLOGIA NBR 5444', expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith('Ponto de Luz no Teto', expect.any(Number), expect.any(Number));
+
+    fillText.mockClear();
+    drawTitleBlockBand(mockCtx, 0, 1100, doc, false);
+    expect(fillText).toHaveBeenCalledWith('Maria Silva', expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith('Rua das Flores, 120', expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith('Eng. João Costa', expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith('CREA-SP 123456', expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith('19/12/2026', expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith('Puxa', expect.any(Number), expect.any(Number));
   });
 });

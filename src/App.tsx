@@ -9,7 +9,7 @@ import { RightSidebar } from './components/layout/RightSidebar';
 import { AboutModal } from './components/modals/AboutModal';
 import { ExportModal } from './components/modals/ExportModal';
 import { SettingsModal } from './components/modals/SettingsModal';
-import { EMPTY_PROJECT_STATE, PIXELS_PER_METER } from './constants/editor';
+import { DEFAULT_TITLE_BLOCK, EMPTY_PROJECT_STATE, PIXELS_PER_METER } from './constants/editor';
 import { createDefaultExampleProject } from './constants/exampleProject';
 import { SYMBOL_CATALOG } from './constants/symbolCatalog';
 import { ProjectProvider, useProject } from './context/ProjectContext';
@@ -93,6 +93,8 @@ function EditorWorkspace() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [includeBomPng, setIncludeBomPng] = useState(true);
   const [bomByRoomPng, setBomByRoomPng] = useState(false);
+  const [includeLegendPng, setIncludeLegendPng] = useState(true);
+  const [includeTitleBlockPng, setIncludeTitleBlockPng] = useState(false);
   const [zoomInput, setZoomInput] = useState('100%');
   const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
   const [hasClipboard, setHasClipboard] = useState(false);
@@ -791,6 +793,17 @@ function EditorWorkspace() {
         setIncludeBomPng={setIncludeBomPng}
         bomByRoomPng={bomByRoomPng}
         setBomByRoomPng={setBomByRoomPng}
+        includeLegendPng={includeLegendPng}
+        setIncludeLegendPng={setIncludeLegendPng}
+        includeTitleBlockPng={includeTitleBlockPng}
+        setIncludeTitleBlockPng={setIncludeTitleBlockPng}
+        titleBlock={{ ...DEFAULT_TITLE_BLOCK, ...(doc.titleBlock || {}) }}
+        onChangeTitleBlock={(patch) =>
+          commit((d) => ({
+            ...d,
+            titleBlock: { ...DEFAULT_TITLE_BLOCK, ...(d.titleBlock || {}), ...patch },
+          }))
+        }
         onExportPng={() => {
           const canvas = canvasRef.current;
           if (!canvas) return;
@@ -798,13 +811,25 @@ function EditorWorkspace() {
             canvas,
             () => {
               setExportOpen(false);
+              const extras = [
+                includeLegendPng ? 'legenda' : null,
+                includeBomPng ? 'lista de materiais' : null,
+                includeTitleBlockPng ? 'carimbo técnico' : null,
+              ].filter(Boolean);
               showToast(
-                includeBomPng
-                  ? 'Imagem PNG exportada com lista de materiais'
+                extras.length > 0
+                  ? `Imagem PNG exportada com ${extras.join(', ')}`
                   : 'Imagem PNG exportada'
               );
             },
-            { doc, includeBom: includeBomPng, bomByRoom: bomByRoomPng, isDark }
+            {
+              doc,
+              includeBom: includeBomPng,
+              bomByRoom: bomByRoomPng,
+              includeLegend: includeLegendPng,
+              includeTitleBlock: includeTitleBlockPng,
+              isDark,
+            }
           );
         }}
         onExportSvg={() => {
