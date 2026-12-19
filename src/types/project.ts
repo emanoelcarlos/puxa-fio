@@ -15,6 +15,8 @@ export type OutletHeight = 'low' | 'mid' | 'high';
 
 export type ElementKind = 'image' | 'wall' | 'conduit' | 'symbol' | 'text';
 
+export type CircuitVoltage = 127 | 220;
+
 export interface SymbolMeta {
   category: SymbolCategory;
   name: string;
@@ -125,6 +127,8 @@ export interface ProjectDocument {
   globalSymbolScale: number;
   scrollSensitivity: number;
   bomByRoom: boolean;
+  defaultVoltage: CircuitVoltage;
+  circuitVoltages: Record<string, CircuitVoltage>;
   images: ReferenceImageItem[];
   walls: WallItem[];
   symbols: SymbolItem[];

@@ -71,9 +71,21 @@ describe('schedule and BOM utilities', () => {
     expect(schedule.lights).toBe(1);
     expect(schedule.outlets).toBe(2);
     expect(schedule.conduitMeters).toBe(5);
-    expect(schedule.circuits).toEqual({
-      C1: { points: 1, va: 100 },
-      C2: { points: 2, va: 300 },
+    expect(schedule.circuits.C1).toMatchObject({
+      points: 1,
+      va: 100,
+      voltage: 127,
+      suggestedBreakerAmps: 10,
+      suggestedGauge: '1,5mm²',
+      overloadWarning: null,
+    });
+    expect(schedule.circuits.C2).toMatchObject({
+      points: 2,
+      va: 300,
+      voltage: 127,
+      suggestedBreakerAmps: 16,
+      suggestedGauge: '2,5mm²',
+      overloadWarning: null,
     });
     expect(schedule.bom).toEqual({
       'Ponto de Luz no Teto': 1,
@@ -91,5 +103,32 @@ describe('schedule and BOM utilities', () => {
     expect(circuitTagMatches('c1, c5', 'C5')).toBe(true);
     expect(circuitTagMatches('C10', 'C1')).toBe(false);
     expect(circuitTagMatches(undefined, 'C1')).toBe(false);
+  });
+
+  it('supports per-circuit 127V/220V voltages, breaker/gauge suggestions, and overload warnings', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      defaultVoltage: 127 as const,
+      circuitVoltages: { C5: 220 as const },
+      symbols: [
+        normalizeSymbol({ id: 'sh1', type: 'outlet_tue', x: 10, y: 10, circuit: 'C5', power: 5500 }),
+        normalizeSymbol({ id: 'o1', type: 'outlet_mid', x: 20, y: 10, circuit: 'C3', power: 1500 }),
+        normalizeSymbol({ id: 'o2', type: 'outlet_mid', x: 30, y: 10, circuit: 'C3', power: 1500 }),
+      ],
+    };
+
+    const schedule = computeScheduleAndBom(doc);
+
+    // 5500VA at 220V = 25.0A -> 25A breaker, 4,0mm², dedicated circuit (no shared overload warning)
+    expect(schedule.circuits.C5.voltage).toBe(220);
+    expect(schedule.circuits.C5.currentAmps).toBeCloseTo(25, 2);
+    expect(schedule.circuits.C5.suggestedBreakerAmps).toBe(25);
+    expect(schedule.circuits.C5.suggestedGauge).toBe('4,0mm²');
+    expect(schedule.circuits.C5.overloadWarning).toBeNull();
+
+    // 3000VA shared across 2 outlets at 127V = 23.6A -> triggers >20A shared warning
+    expect(schedule.circuits.C3.voltage).toBe(127);
+    expect(schedule.circuits.C3.suggestedBreakerAmps).toBe(25);
+    expect(schedule.circuits.C3.overloadWarning).toMatch(/acima de 20 A/i);
   });
 });

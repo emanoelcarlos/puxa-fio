@@ -12,6 +12,11 @@ export function createDefaultExampleProject(): ProjectDocument {
   return {
     ...EMPTY_PROJECT_STATE,
     projectName: 'Residência 2 Quartos + Escritório (Exemplo)',
+    defaultVoltage: 127,
+    circuitVoltages: {
+      C4: 220,
+      C5: 220,
+    },
     walls: [
       { id: 'w_top', x1: px(0), y1: py(0), x2: px(10), y2: py(0), thickness: 8, color: '' },
       { id: 'w_right', x1: px(10), y1: py(0), x2: px(10), y2: py(7.5), thickness: 8, color: '' },

@@ -41,7 +41,21 @@ export function SettingsModal({ open, onClose, isDark, onToggleTheme }: Settings
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
+          <label className="space-y-1">
+            <span className="text-xs font-semibold">Tensão Padrão</span>
+            <select
+              aria-label="Tensão Padrão"
+              value={String(doc.defaultVoltage ?? 127)}
+              onChange={(e) =>
+                commit((d) => ({ ...d, defaultVoltage: Number(e.target.value) === 220 ? 220 : 127 }))
+              }
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+            >
+              <option value="127">127 V</option>
+              <option value="220">220 V</option>
+            </select>
+          </label>
           <label className="space-y-1">
             <span className="text-xs font-semibold">Passo da Grade</span>
             <select
@@ -55,7 +69,7 @@ export function SettingsModal({ open, onClose, isDark, onToggleTheme }: Settings
             </select>
           </label>
           <label className="space-y-1">
-            <span className="text-xs font-semibold">Tamanho dos Símbolos</span>
+            <span className="text-xs font-semibold">Símbolos</span>
             <select
               value={Number(doc.globalSymbolScale).toFixed(2)}
               onChange={(e) => commit((d) => ({ ...d, globalSymbolScale: Number(e.target.value) }))}

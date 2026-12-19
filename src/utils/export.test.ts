@@ -99,7 +99,8 @@ describe('export utilities', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('RESUMO ELÉTRICO');
     expect(csv).toContain('CIRCUITOS (QUADRO)');
-    expect(csv).toContain('C1;8;800;6,3');
+    expect(csv).toContain('C1;127;8;800;6,3;10;1,5mm²');
+    expect(csv).toContain('C5;220;1;5500;25,0;25;4,0mm²');
     expect(csv).toContain('LISTA DE MATERIAIS (CONSOLIDADA)');
     expect(csv).toContain('Ponto de Luz no Teto;8');
     expect(csv).toContain('LISTA DE MATERIAIS (POR CÔMODO)');

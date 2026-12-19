@@ -1,7 +1,7 @@
 import { PIXELS_PER_METER, UNASSIGNED_ROOM } from '../constants/editor';
 import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type { CircuitSummary, ProjectSchedule } from '../types/editor';
-import type { ProjectDocument, RoomTextItem, SymbolItem } from '../types/project';
+import type { CircuitVoltage, ProjectDocument, RoomTextItem, SymbolItem } from '../types/project';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol, isOutletSymbol } from './normalize';
 
 const SWITCH_SECTION_NAMES: Record<string, string> = {
@@ -68,11 +68,65 @@ export function getBomItemLabel(symbol: SymbolItem): string | null {
   return meta.name;
 }
 
+export function computeCircuitSizing(
+  va: number,
+  voltage: CircuitVoltage,
+  points: number,
+  isLightingOnly: boolean
+): {
+  currentAmps: number;
+  suggestedBreakerAmps: number;
+  suggestedGauge: string;
+  overloadWarning: string | null;
+} {
+  const currentAmps = va / voltage;
+
+  let suggestedBreakerAmps = 10;
+  let suggestedGauge = isLightingOnly ? '1,5mm²' : '2,5mm²';
+
+  if (currentAmps <= 10 && isLightingOnly) {
+    suggestedBreakerAmps = 10;
+    suggestedGauge = '1,5mm²';
+  } else if (currentAmps <= 16) {
+    suggestedBreakerAmps = 16;
+    suggestedGauge = '2,5mm²';
+  } else if (currentAmps <= 20) {
+    suggestedBreakerAmps = 20;
+    suggestedGauge = '2,5mm²';
+  } else if (currentAmps <= 25) {
+    suggestedBreakerAmps = 25;
+    suggestedGauge = '4,0mm²';
+  } else if (currentAmps <= 32) {
+    suggestedBreakerAmps = 32;
+    suggestedGauge = '6,0mm²';
+  } else if (currentAmps <= 40) {
+    suggestedBreakerAmps = 40;
+    suggestedGauge = '6,0mm²';
+  } else if (currentAmps <= 50) {
+    suggestedBreakerAmps = 50;
+    suggestedGauge = '10,0mm²';
+  } else {
+    suggestedBreakerAmps = 63;
+    suggestedGauge = '16,0mm²';
+  }
+
+  let overloadWarning: string | null = null;
+  if (isLightingOnly && currentAmps > 10) {
+    overloadWarning = 'Acima de 10 A para iluminação (considere dividir o circuito)';
+  } else if (!isLightingOnly && points > 1 && currentAmps > 20) {
+    overloadWarning = 'Circuito compartilhado acima de 20 A (considere dividir ou usar 220V)';
+  } else if (currentAmps > 50) {
+    overloadWarning = 'Corrente acima de 50 A (verifique o dimensionamento)';
+  }
+
+  return { currentAmps, suggestedBreakerAmps, suggestedGauge, overloadWarning };
+}
+
 export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
   let totalVA = 0;
   let lights = 0;
   let outlets = 0;
-  const circuits: Record<string, CircuitSummary> = {};
+  const rawCircuits: Record<string, { points: number; va: number; hasNonLighting: boolean }> = {};
   const bom: Record<string, number> = {};
   const bomByRoomMap: Record<string, Record<string, number>> = {};
 
@@ -97,13 +151,33 @@ export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
 
     const power = Number(s.power) || 0;
     totalVA += power;
-    if (s.type.startsWith('light_')) lights++;
+    const isLight = s.type.startsWith('light_');
+    if (isLight) lights++;
     if (isOutletSymbol(s.type) || s.type === 'switch_outlet' || s.type === 'ac_point') outlets++;
     if (power > 0 && s.circuit) {
-      if (!circuits[s.circuit]) circuits[s.circuit] = { points: 0, va: 0 };
-      circuits[s.circuit].points += 1;
-      circuits[s.circuit].va += power;
+      if (!rawCircuits[s.circuit]) {
+        rawCircuits[s.circuit] = { points: 0, va: 0, hasNonLighting: false };
+      }
+      rawCircuits[s.circuit].points += 1;
+      rawCircuits[s.circuit].va += power;
+      if (!isLight) rawCircuits[s.circuit].hasNonLighting = true;
     }
+  }
+
+  const defaultVoltage: CircuitVoltage = doc.defaultVoltage === 220 ? 220 : 127;
+  const circuits: Record<string, CircuitSummary> = {};
+  for (const [key, entry] of Object.entries(rawCircuits)) {
+    const override = doc.circuitVoltages?.[key];
+    const voltage: CircuitVoltage = override === 127 || override === 220 ? override : defaultVoltage;
+    const isLightingOnly = !entry.hasNonLighting;
+    const sizing = computeCircuitSizing(entry.va, voltage, entry.points, isLightingOnly);
+    circuits[key] = {
+      points: entry.points,
+      va: entry.va,
+      voltage,
+      isLightingOnly,
+      ...sizing,
+    };
   }
 
   let conduitMeters = 0;

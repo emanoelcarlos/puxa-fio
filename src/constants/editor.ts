@@ -13,6 +13,8 @@ export const EMPTY_PROJECT_STATE: ProjectDocument = {
   globalSymbolScale: 0.7,
   scrollSensitivity: 0.35,
   bomByRoom: false,
+  defaultVoltage: 127,
+  circuitVoltages: {},
   images: [],
   walls: [],
   symbols: [],

@@ -28,7 +28,19 @@ export function SchedulePanel({
   const schedule = useMemo(() => computeScheduleAndBom(doc), [doc]);
 
   const circuitKeys = Object.keys(schedule.circuits).sort();
+  const overloadedCircuits = circuitKeys.filter((k) => Boolean(schedule.circuits[k].overloadWarning));
   const bomEntries = Object.entries(schedule.bom);
+
+  const toggleCircuitVoltage = (circuitKey: string, currentVoltage: 127 | 220) => {
+    const nextVoltage = currentVoltage === 127 ? 220 : 127;
+    commit((d) => ({
+      ...d,
+      circuitVoltages: {
+        ...(d.circuitVoltages || {}),
+        [circuitKey]: nextVoltage,
+      },
+    }));
+  };
   const visibleRooms = Object.keys(schedule.bomByRoomMap).filter(
     (r) => Object.keys(schedule.bomByRoomMap[r]).length > 0 || r !== UNASSIGNED_ROOM
   );
@@ -97,53 +109,107 @@ export function SchedulePanel({
             </p>
           </div>
         ) : (
-          <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-            <table className="w-full text-left text-[11px]">
-              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold">
-                <tr>
-                  <th className="py-1.5 px-2">Circ.</th>
-                  <th className="py-1.5 px-2">Pts</th>
-                  <th className="py-1.5 px-2 text-right">Potência</th>
-                  <th className="py-1.5 px-2 text-right">I (127V)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono tabular-nums">
-                {circuitKeys.map((circuitKey) => {
-                  const circuit = schedule.circuits[circuitKey];
-                  const isHighlighted = highlightedCircuit === circuitKey;
-                  return (
-                    <tr
-                      key={circuitKey}
-                      role="button"
-                      tabIndex={0}
-                      aria-pressed={isHighlighted}
-                      title="Clique para destacar este circuito na planta"
-                      onClick={() =>
-                        onToggleHighlightCircuit?.(isHighlighted ? null : circuitKey)
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onToggleHighlightCircuit?.(isHighlighted ? null : circuitKey);
+          <div className="space-y-2">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              <table className="w-full text-left text-[11px]">
+                <thead className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold">
+                  <tr>
+                    <th className="py-1.5 px-2">Circ.</th>
+                    <th className="py-1.5 px-1.5 text-center">V</th>
+                    <th className="py-1.5 px-1.5 text-right">Potência</th>
+                    <th className="py-1.5 px-2 text-right">I / Disj.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono tabular-nums">
+                  {circuitKeys.map((circuitKey) => {
+                    const circuit = schedule.circuits[circuitKey];
+                    const isHighlighted = highlightedCircuit === circuitKey;
+                    return (
+                      <tr
+                        key={circuitKey}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isHighlighted}
+                        title="Clique para destacar este circuito na planta"
+                        onClick={() =>
+                          onToggleHighlightCircuit?.(isHighlighted ? null : circuitKey)
                         }
-                      }}
-                      className={`cursor-pointer transition ${
-                        isHighlighted
-                          ? 'bg-[#EA580C]/15'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <td className="py-1.5 px-2 font-bold text-[#C2410C] dark:text-[#FB923C]">
-                        {circuitKey}
-                      </td>
-                      <td className="py-1.5 px-2">{circuit.points}</td>
-                      <td className="py-1.5 px-2 text-right">{circuit.va} VA</td>
-                      <td className="py-1.5 px-2 text-right">{(circuit.va / 127).toFixed(1)} A</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onToggleHighlightCircuit?.(isHighlighted ? null : circuitKey);
+                          }
+                        }}
+                        className={`cursor-pointer transition ${
+                          isHighlighted
+                            ? 'bg-[#EA580C]/15'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                        }`}
+                      >
+                        <td className="py-1.5 px-2">
+                          <div className="flex items-center gap-1">
+                            <span className="font-bold text-[#C2410C] dark:text-[#FB923C]">
+                              {circuitKey}
+                            </span>
+                            {circuit.overloadWarning && (
+                              <span
+                                title={circuit.overloadWarning}
+                                className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 text-[9px] font-bold"
+                              >
+                                !
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {circuit.points} pt{circuit.points === 1 ? '' : 's'}
+                          </div>
+                        </td>
+                        <td className="py-1.5 px-1 text-center">
+                          <button
+                            type="button"
+                            aria-label={`Alternar tensão do circuito ${circuitKey}`}
+                            title="Clique para alternar entre 127V e 220V"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleCircuitVoltage(circuitKey, circuit.voltage);
+                            }}
+                            className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition"
+                          >
+                            {circuit.voltage}V
+                          </button>
+                        </td>
+                        <td className="py-1.5 px-1.5 text-right">{circuit.va} VA</td>
+                        <td className="py-1.5 px-2 text-right">
+                          <div
+                            className={
+                              circuit.overloadWarning
+                                ? 'font-semibold text-amber-700 dark:text-amber-400'
+                                : ''
+                            }
+                          >
+                            {circuit.currentAmps.toFixed(1)} A
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {circuit.suggestedBreakerAmps}A / {circuit.suggestedGauge}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {overloadedCircuits.length > 0 && (
+              <div className="p-2.5 rounded-xl border border-amber-300/80 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 text-[11px] text-amber-800 dark:text-amber-300 space-y-1">
+                <p className="font-semibold">Atenção NBR 5410:</p>
+                {overloadedCircuits.map((key) => (
+                  <p key={key}>
+                    <strong className="font-mono">{key}:</strong>{' '}
+                    {schedule.circuits[key].overloadWarning}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

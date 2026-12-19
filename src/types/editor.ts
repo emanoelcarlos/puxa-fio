@@ -1,4 +1,4 @@
-import type { ElementKind, ProjectDocument, SelectionRef } from './project';
+import type { CircuitVoltage, ElementKind, ProjectDocument, SelectionRef } from './project';
 
 export type EditorTool = 'select' | 'pan' | 'wall' | 'conduit' | 'text' | 'ruler' | 'area';
 
@@ -62,6 +62,12 @@ export type LayeredItem =
 export interface CircuitSummary {
   points: number;
   va: number;
+  voltage: CircuitVoltage;
+  currentAmps: number;
+  suggestedBreakerAmps: number;
+  suggestedGauge: string;
+  isLightingOnly: boolean;
+  overloadWarning: string | null;
 }
 
 export interface ProjectSchedule {

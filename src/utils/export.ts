@@ -470,26 +470,28 @@ function buildBomCanvas(
           ctx.fillStyle = bgCard;
           ctx.fillRect(cx, y - 14, colW, 22);
           ctx.fillStyle = textMuted;
-          ctx.font = '700 11.5px "JetBrains Mono", monospace';
+          ctx.font = '700 11px "JetBrains Mono", monospace';
           ctx.fillText('CIRC', cx + 6, y);
-          ctx.fillText('PTS', cx + 70, y);
+          ctx.fillText('V', cx + 52, y);
           ctx.textAlign = 'right';
-          ctx.fillText('POTÊNCIA', cx + colW - 82, y);
-          ctx.fillText('I (127V)', cx + colW - 6, y);
+          ctx.fillText('POTÊNCIA', cx + colW - 110, y);
+          ctx.fillText('I / DISJ.', cx + colW - 6, y);
           ctx.textAlign = 'left';
           y += 24;
 
           for (const key of block.circuitKeys) {
             const c = schedule.circuits[key];
             ctx.fillStyle = accent;
-            ctx.font = '700 12.5px "JetBrains Mono", monospace';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
             ctx.fillText(key, cx + 6, y);
+            ctx.fillStyle = textMuted;
+            ctx.font = '500 11.5px "JetBrains Mono", monospace';
+            ctx.fillText(`${c.voltage}V`, cx + 52, y);
             ctx.fillStyle = textPrimary;
-            ctx.font = '400 12.5px "JetBrains Mono", monospace';
-            ctx.fillText(String(c.points), cx + 70, y);
+            ctx.font = '400 12px "JetBrains Mono", monospace';
             ctx.textAlign = 'right';
-            ctx.fillText(`${c.va} VA`, cx + colW - 82, y);
-            ctx.fillText(`${(c.va / 127).toFixed(1)} A`, cx + colW - 6, y);
+            ctx.fillText(`${c.va} VA`, cx + colW - 110, y);
+            ctx.fillText(`${c.currentAmps.toFixed(1)}A / ${c.suggestedBreakerAmps}A`, cx + colW - 6, y);
             ctx.textAlign = 'left';
             y += 24;
           }
@@ -674,14 +676,22 @@ export function buildScheduleCsvContent(
   pushRow('');
 
   pushRow('CIRCUITOS (QUADRO)');
-  pushRow('Circuito', 'Pontos', 'Potência (VA)', 'Corrente 127V (A)');
+  pushRow('Circuito', 'Tensão (V)', 'Pontos', 'Potência (VA)', 'Corrente (A)', 'Disjuntor Sugerido (A)', 'Bitola Mínima');
   const circuitKeys = Object.keys(schedule.circuits).sort();
   if (circuitKeys.length === 0) {
     pushRow('Nenhum circuito definido');
   } else {
     for (const key of circuitKeys) {
       const c = schedule.circuits[key];
-      pushRow(key, c.points, c.va, (c.va / 127).toFixed(1).replace('.', ','));
+      pushRow(
+        key,
+        c.voltage,
+        c.points,
+        c.va,
+        c.currentAmps.toFixed(1).replace('.', ','),
+        c.suggestedBreakerAmps,
+        c.suggestedGauge
+      );
     }
   }
 

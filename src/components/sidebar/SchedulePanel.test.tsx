@@ -115,4 +115,34 @@ describe('SchedulePanel', () => {
     await user.click(screen.getByRole('button', { name: /Limpar destaque/i }));
     expect(onToggleHighlightCircuit).toHaveBeenCalledWith(null);
   });
+
+  it('toggles circuit voltage between 127V and 220V and updates current and breaker suggestion', async () => {
+    const user = userEvent.setup();
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...EMPTY_PROJECT_STATE,
+        symbols: [
+          normalizeSymbol({ id: 'sh1', type: 'outlet_tue', x: 50, y: 50, circuit: 'C5', power: 5500 }),
+        ],
+      })
+    );
+
+    render(
+      <ProjectProvider>
+        <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
+      </ProjectProvider>
+    );
+
+    // At 127V: 5500 / 127 = 43.3 A -> 50A / 10,0mm²
+    expect(screen.getByText('43.3 A')).toBeInTheDocument();
+    expect(screen.getByText('50A / 10,0mm²')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Alternar tensão do circuito C5' }));
+
+    // At 220V: 5500 / 220 = 25.0 A -> 25A / 4,0mm²
+    expect(screen.getByText('25.0 A')).toBeInTheDocument();
+    expect(screen.getByText('25A / 4,0mm²')).toBeInTheDocument();
+  });
 });

@@ -205,10 +205,20 @@ export function normalizeImage(raw: Partial<ReferenceImageItem>): ReferenceImage
 }
 
 export function normalizeProjectDocument(raw: Partial<ProjectDocument>): ProjectDocument {
+  const defaultVoltage = raw.defaultVoltage === 220 ? 220 : 127;
+  const circuitVoltages: Record<string, 127 | 220> = {};
+  if (raw.circuitVoltages && typeof raw.circuitVoltages === 'object') {
+    for (const [k, v] of Object.entries(raw.circuitVoltages)) {
+      if (v === 127 || v === 220) circuitVoltages[k] = v;
+    }
+  }
+
   return {
     ...EMPTY_PROJECT_STATE,
     ...raw,
     projectName: raw.projectName || EMPTY_PROJECT_STATE.projectName,
+    defaultVoltage,
+    circuitVoltages,
     images: (raw.images || []).map(normalizeImage),
     walls: (raw.walls || []).map(normalizeWall),
     symbols: (raw.symbols || []).map(normalizeSymbol),
