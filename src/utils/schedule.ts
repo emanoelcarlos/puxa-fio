@@ -11,6 +11,15 @@ const SWITCH_SECTION_NAMES: Record<string, string> = {
   bipolar: 'Bipolar',
 };
 
+export function circuitTagMatches(tag: string | undefined, circuitKey: string): boolean {
+  const target = circuitKey.trim().toUpperCase();
+  if (!tag || !target) return false;
+  return tag
+    .toUpperCase()
+    .split(/[/,;\s]+/)
+    .some((token) => token.trim() === target);
+}
+
 export function getAutoSymbolRoomName(symbol: SymbolItem, texts: RoomTextItem[]): string {
   if (!texts || texts.length === 0) return UNASSIGNED_ROOM;
   let bestRoom = UNASSIGNED_ROOM;

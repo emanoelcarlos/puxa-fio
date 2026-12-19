@@ -83,6 +83,7 @@ function EditorWorkspace() {
   const [zoomInput, setZoomInput] = useState('100%');
   const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
   const [hasClipboard, setHasClipboard] = useState(false);
+  const [highlightedCircuit, setHighlightedCircuit] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -136,9 +137,10 @@ function EditorWorkspace() {
       interactRef.current,
       isDark,
       imageCacheRef,
-      draw
+      draw,
+      highlightedCircuit
     );
-  }, [doc, isDark]);
+  }, [doc, isDark, highlightedCircuit]);
 
   const screenToWorld = useCallback(
     (sx: number, sy: number): Point2D => ({
@@ -461,8 +463,12 @@ function EditorWorkspace() {
       setContextMenu(null);
       return;
     }
+    if (highlightedCircuit) {
+      setHighlightedCircuit(null);
+      return;
+    }
     setSelectedItems([]);
-  }, [exportOpen, settingsOpen, aboutOpen, contextMenu]);
+  }, [exportOpen, settingsOpen, aboutOpen, contextMenu, highlightedCircuit]);
 
   const handleTriggerImage = useCallback(() => {
     imageInputRef.current?.click();
@@ -499,6 +505,7 @@ function EditorWorkspace() {
         commit(normalizeProjectDocument(data));
         pendingFitRef.current = true;
         setSelectedItems([]);
+        setHighlightedCircuit(null);
         showToast('Projeto JSON carregado');
       } catch {
         showToast('Falha ao ler o arquivo JSON');
@@ -577,6 +584,7 @@ function EditorWorkspace() {
           onClear={() => {
             commit({ ...EMPTY_PROJECT_STATE });
             setSelectedItems([]);
+            setHighlightedCircuit(null);
             imageCacheRef.current = {};
             showToast('Área de desenho limpa');
           }}
@@ -584,6 +592,7 @@ function EditorWorkspace() {
             commit(createDefaultExampleProject());
             pendingFitRef.current = true;
             setSelectedItems([]);
+            setHighlightedCircuit(null);
             showToast('Planta de exemplo carregada');
           }}
         />
@@ -616,6 +625,8 @@ function EditorWorkspace() {
           onCloseMobile={() => setRightOpenMobile(false)}
           selectedItems={selectedItems}
           setSelectedItems={setSelectedItems}
+          highlightedCircuit={highlightedCircuit}
+          onToggleHighlightCircuit={setHighlightedCircuit}
           onDeleteSelected={deleteSelected}
           onFlipSelected={flipSelected}
           onGroup={groupSelected}

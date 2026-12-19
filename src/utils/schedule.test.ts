@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_PROJECT_STATE, PIXELS_PER_METER, UNASSIGNED_ROOM } from '../constants/editor';
 import {
+  circuitTagMatches,
   computeScheduleAndBom,
   getAutoSymbolRoomName,
   getBomItemLabel,
@@ -82,5 +83,13 @@ describe('schedule and BOM utilities', () => {
       'Ponto de Luz no Teto': 1,
       'Tomada Simples Baixa (0,30m)': 2,
     });
+  });
+
+  it('matches single and compound circuit tags for circuit highlighting', () => {
+    expect(circuitTagMatches('C1', 'C1')).toBe(true);
+    expect(circuitTagMatches('C1/C3', 'C3')).toBe(true);
+    expect(circuitTagMatches('c1, c5', 'C5')).toBe(true);
+    expect(circuitTagMatches('C10', 'C1')).toBe(false);
+    expect(circuitTagMatches(undefined, 'C1')).toBe(false);
   });
 });

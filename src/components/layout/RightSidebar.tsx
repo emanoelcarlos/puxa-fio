@@ -12,6 +12,8 @@ interface RightSidebarProps {
   onCloseMobile: () => void;
   selectedItems: SelectionRef[];
   setSelectedItems: (items: SelectionRef[]) => void;
+  highlightedCircuit: string | null;
+  onToggleHighlightCircuit: (circuit: string | null) => void;
   onDeleteSelected: () => void;
   onFlipSelected: (axis: FlipAxis) => void;
   onGroup: () => void;
@@ -27,6 +29,8 @@ export function RightSidebar({
   onCloseMobile,
   selectedItems,
   setSelectedItems,
+  highlightedCircuit,
+  onToggleHighlightCircuit,
   onDeleteSelected,
   onFlipSelected,
   onGroup,
@@ -89,7 +93,12 @@ export function RightSidebar({
             onChangeLayer={onChangeLayer}
           />
         ) : (
-          <SchedulePanel setSelectedItems={setSelectedItems} showToast={showToast} />
+          <SchedulePanel
+            setSelectedItems={setSelectedItems}
+            highlightedCircuit={highlightedCircuit}
+            onToggleHighlightCircuit={onToggleHighlightCircuit}
+            showToast={showToast}
+          />
         )}
       </div>
 

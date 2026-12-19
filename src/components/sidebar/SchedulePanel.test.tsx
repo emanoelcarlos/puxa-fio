@@ -72,4 +72,47 @@ describe('SchedulePanel', () => {
     await user.click(screen.getByLabelText('Por cômodo'));
     expect(screen.getByText('Nenhum material na planta')).toBeInTheDocument();
   });
+
+  it('toggles and clears circuit highlighting when clicking a circuit row', async () => {
+    const user = userEvent.setup();
+    const onToggleHighlightCircuit = vi.fn();
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...EMPTY_PROJECT_STATE,
+        symbols: [
+          normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 50, y: 50, circuit: 'C1', power: 100 }),
+        ],
+      })
+    );
+
+    const { rerender } = render(
+      <ProjectProvider>
+        <SchedulePanel
+          setSelectedItems={vi.fn()}
+          highlightedCircuit={null}
+          onToggleHighlightCircuit={onToggleHighlightCircuit}
+          showToast={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    await user.click(screen.getByText('C1'));
+    expect(onToggleHighlightCircuit).toHaveBeenCalledWith('C1');
+
+    rerender(
+      <ProjectProvider>
+        <SchedulePanel
+          setSelectedItems={vi.fn()}
+          highlightedCircuit="C1"
+          onToggleHighlightCircuit={onToggleHighlightCircuit}
+          showToast={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /Limpar destaque/i }));
+    expect(onToggleHighlightCircuit).toHaveBeenCalledWith(null);
+  });
 });

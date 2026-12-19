@@ -11,10 +11,17 @@ interface DragPayload {
 
 interface SchedulePanelProps {
   setSelectedItems: (items: SelectionRef[]) => void;
+  highlightedCircuit?: string | null;
+  onToggleHighlightCircuit?: (circuit: string | null) => void;
   showToast: (msg: string) => void;
 }
 
-export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProps) {
+export function SchedulePanel({
+  setSelectedItems,
+  highlightedCircuit = null,
+  onToggleHighlightCircuit,
+  showToast,
+}: SchedulePanelProps) {
   const { doc, commit } = useProject();
   const [dragPayload, setDragPayload] = useState<DragPayload | null>(null);
 
@@ -66,9 +73,20 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
       </div>
 
       <div>
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-          Circuitos (Quadro)
-        </h2>
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Circuitos (Quadro)
+          </h2>
+          {highlightedCircuit && onToggleHighlightCircuit && (
+            <button
+              type="button"
+              onClick={() => onToggleHighlightCircuit(null)}
+              className="text-[11px] font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline cursor-pointer"
+            >
+              Limpar destaque ({highlightedCircuit})
+            </button>
+          )}
+        </div>
         {circuitKeys.length === 0 ? (
           <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-center">
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -92,8 +110,29 @@ export function SchedulePanel({ setSelectedItems, showToast }: SchedulePanelProp
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono tabular-nums">
                 {circuitKeys.map((circuitKey) => {
                   const circuit = schedule.circuits[circuitKey];
+                  const isHighlighted = highlightedCircuit === circuitKey;
                   return (
-                    <tr key={circuitKey}>
+                    <tr
+                      key={circuitKey}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isHighlighted}
+                      title="Clique para destacar este circuito na planta"
+                      onClick={() =>
+                        onToggleHighlightCircuit?.(isHighlighted ? null : circuitKey)
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onToggleHighlightCircuit?.(isHighlighted ? null : circuitKey);
+                        }
+                      }}
+                      className={`cursor-pointer transition ${
+                        isHighlighted
+                          ? 'bg-[#EA580C]/15'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
                       <td className="py-1.5 px-2 font-bold text-[#C2410C] dark:text-[#FB923C]">
                         {circuitKey}
                       </td>

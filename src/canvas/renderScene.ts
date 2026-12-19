@@ -1,5 +1,6 @@
 import type { MutableRefObject } from 'react';
 import { PIXELS_PER_METER } from '../constants/editor';
+import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type { CanvasInteractionState, ViewportState } from '../types/editor';
 import type {
   ConduitItem,
@@ -20,6 +21,7 @@ import {
   getSymbolScale,
   getWallDoorCuts,
 } from '../utils/geometry';
+import { circuitTagMatches } from '../utils/schedule';
 import { drawSymbolShape } from './drawSymbols';
 
 function drawGrid(
@@ -492,7 +494,8 @@ export function renderScene(
   interaction: CanvasInteractionState,
   isDark: boolean,
   imageCache: MutableRefObject<Record<string, HTMLImageElement>>,
-  onImageLoaded?: () => void
+  onImageLoaded?: () => void,
+  highlightedCircuit: string | null = null
 ): void {
   const dpr = window.devicePixelRatio || 1;
   ctx.save();
@@ -511,6 +514,27 @@ export function renderScene(
 
   for (const entry of getAllLayeredItems(doc)) {
     const selected = isSelected(entry.item.id, entry.kind);
+    let dimAlpha = 1;
+    let isCircuitHighlight = false;
+
+    if (highlightedCircuit) {
+      if (entry.kind === 'symbol') {
+        isCircuitHighlight = circuitTagMatches(entry.item.circuit, highlightedCircuit);
+        const isArch = Boolean(SYMBOL_CATALOG[entry.item.type]?.isArch);
+        dimAlpha = isCircuitHighlight ? 1 : isArch ? 0.45 : 0.16;
+      } else if (entry.kind === 'conduit') {
+        isCircuitHighlight = circuitTagMatches(entry.item.circuit, highlightedCircuit);
+        dimAlpha = isCircuitHighlight ? 1 : 0.14;
+      } else if (entry.kind === 'wall' || entry.kind === 'text') {
+        dimAlpha = 0.5;
+      } else {
+        dimAlpha = 0.4;
+      }
+    }
+
+    ctx.save();
+    if (dimAlpha < 1) ctx.globalAlpha = dimAlpha;
+
     switch (entry.kind) {
       case 'image':
         drawImageItem(ctx, entry.item, selected, imageCache, onImageLoaded);
@@ -519,15 +543,26 @@ export function renderScene(
         drawWallItem(ctx, entry.item, doc.walls, doc.symbols, doc.globalSymbolScale, selected, isDark);
         break;
       case 'conduit':
-        drawConduitItem(ctx, entry.item, selected, isDark);
+        drawConduitItem(ctx, entry.item, selected || isCircuitHighlight, isDark);
         break;
       case 'symbol':
+        if (isCircuitHighlight) {
+          const sc = getSymbolScale(entry.item, doc.globalSymbolScale);
+          ctx.save();
+          ctx.fillStyle = 'rgba(234, 88, 12, 0.16)';
+          ctx.beginPath();
+          ctx.arc(entry.item.x, entry.item.y, 18 * sc + 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         drawSymbolItem(ctx, entry.item, doc.globalSymbolScale, selected, isDark);
         break;
       case 'text':
         drawRoomTextItem(ctx, entry.item, selected, isDark);
         break;
     }
+
+    ctx.restore();
   }
 
   drawOverlays(ctx, view, interaction);
