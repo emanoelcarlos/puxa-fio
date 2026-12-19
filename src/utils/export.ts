@@ -3,9 +3,21 @@ import { DEFAULT_TITLE_BLOCK, UNASSIGNED_ROOM } from '../constants/editor';
 import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type { ProjectSchedule, ViewportState } from '../types/editor';
 import type { ProjectDocument } from '../types/project';
-import { getConduitLabelPos } from './geometry';
+import {
+  getAllLayeredItems,
+  getConduitLabelPos,
+  getSymbolLabelPos,
+  getSymbolLabelText,
+  getSymbolScale,
+  isLayeredItemVisible,
+} from './geometry';
 import { normalizeSymbol } from './normalize';
 import { computeScheduleAndBom } from './schedule';
+import {
+  renderConduitTicksSvg,
+  renderSymbolSvgShape,
+  renderWallSegmentsSvg,
+} from './svgSymbols';
 
 function escapeXml(value: string): string {
   return value
@@ -954,35 +966,93 @@ export function buildProjectSvgMarkup(
   const h = height || 700;
 
   const lines: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="background:#ffffff;font-family:monospace">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="background:#ffffff;font-family:'JetBrains Mono',monospace">`,
     `<g transform="translate(${view.offsetX},${view.offsetY}) scale(${view.scale})">`,
   ];
 
-  for (const wall of doc.walls) {
-    lines.push(
-      `<line x1="${wall.x1}" y1="${wall.y1}" x2="${wall.x2}" y2="${wall.y2}" stroke="#0f172a" stroke-width="${wall.thickness || 8}"/>`
-    );
-  }
-  for (const conduit of doc.conduits) {
-    lines.push(
-      `<path d="M ${conduit.x1} ${conduit.y1} Q ${conduit.cx} ${conduit.cy} ${conduit.x2} ${conduit.y2}" fill="none" stroke="#0284c7" stroke-width="1.8"/>`
-    );
-    const labelPos = getConduitLabelPos(conduit);
-    if (conduit.circuit && labelPos) {
-      lines.push(
-        `<text x="${labelPos.x}" y="${labelPos.y}" font-size="9.5" font-weight="600" fill="#0284c7">${escapeXml(conduit.circuit)}</text>`
-      );
+  for (const entry of getAllLayeredItems(doc)) {
+    if (!isLayeredItemVisible(entry, doc.layerVisibility)) continue;
+
+    switch (entry.kind) {
+      case 'image': {
+        const img = entry.item;
+        if (img.src) {
+          lines.push(
+            `<image href="${escapeXml(img.src)}" x="${img.x}" y="${img.y}" width="${img.width}" height="${img.height}" opacity="${img.opacity ?? 0.65}"/>`
+          );
+        }
+        break;
+      }
+
+      case 'wall': {
+        const segs = renderWallSegmentsSvg(
+          entry.item,
+          doc.walls,
+          doc.symbols,
+          doc.globalSymbolScale
+        );
+        if (segs) lines.push(segs);
+        break;
+      }
+
+      case 'conduit': {
+        const conduit = entry.item;
+        const strokeColor = conduit.color || '#0284c7';
+        const dashAttr =
+          conduit.style === 'wall'
+            ? ' stroke-dasharray="7 5"'
+            : conduit.style === 'apparent'
+              ? ' stroke-dasharray="10 3 2 3"'
+              : '';
+        lines.push(
+          `<path d="M ${conduit.x1} ${conduit.y1} Q ${conduit.cx} ${conduit.cy} ${conduit.x2} ${conduit.y2}" fill="none" stroke="${strokeColor}" stroke-width="1.8"${dashAttr}/>`
+        );
+        const ticks = renderConduitTicksSvg(conduit, strokeColor);
+        if (ticks) lines.push(ticks);
+
+        const labelPos = getConduitLabelPos(conduit);
+        if (conduit.circuit && labelPos) {
+          lines.push(
+            `<text x="${labelPos.x}" y="${labelPos.y}" font-size="9.5" font-weight="600" fill="${strokeColor}">${escapeXml(conduit.circuit)}</text>`
+          );
+        }
+        break;
+      }
+
+      case 'symbol': {
+        const sym = entry.item;
+        const sc = getSymbolScale(sym, doc.globalSymbolScale);
+        const sx = (sym.flipX ? -1 : 1) * sc;
+        const sy = (sym.flipY ? -1 : 1) * sc;
+        const shapeMarkup = renderSymbolSvgShape(sym, sc, '#0f172a', '#ffffff');
+        lines.push(
+          `<g data-symbol-type="${escapeXml(sym.type)}" transform="translate(${sym.x} ${sym.y}) rotate(${sym.rotation || 0}) scale(${sx} ${sy})">${shapeMarkup}</g>`
+        );
+        const labelText = getSymbolLabelText(sym);
+        if (labelText) {
+          const pos = getSymbolLabelPos(sym, doc.globalSymbolScale);
+          if (pos) {
+            lines.push(
+              `<text x="${pos.x}" y="${pos.y}" font-size="10" font-weight="600" fill="#1e293b">${escapeXml(labelText)}</text>`
+            );
+          }
+        }
+        break;
+      }
+
+      case 'text': {
+        const text = entry.item;
+        lines.push(
+          `<text x="${text.x}" y="${text.y}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="700" fill="${text.color || '#0f172a'}">${escapeXml(String(text.label || 'AMBIENTE').toUpperCase())}</text>`
+        );
+        if (text.area) {
+          lines.push(
+            `<text x="${text.x}" y="${text.y + 13}" text-anchor="middle" font-size="9.5" font-weight="500" fill="#64748b">${escapeXml(text.area)}</text>`
+          );
+        }
+        break;
+      }
     }
-  }
-  for (const sym of doc.symbols) {
-    lines.push(
-      `<circle cx="${sym.x}" cy="${sym.y}" r="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>`
-    );
-  }
-  for (const text of doc.texts) {
-    lines.push(
-      `<text x="${text.x}" y="${text.y}" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">${escapeXml(text.label)}</text>`
-    );
   }
 
   lines.push('</g>');

@@ -184,4 +184,42 @@ describe('export utilities', () => {
     expect(fillText).toHaveBeenCalledWith('19/12/2026', expect.any(Number), expect.any(Number));
     expect(fillText).toHaveBeenCalledWith('Puxa', expect.any(Number), expect.any(Number));
   });
+
+  it('exports faithful NBR vector symbols, wall cuts, conduit ticks, and respects layerVisibility in SVG', () => {
+    const doc = createDefaultExampleProject();
+    doc.conduits[0] = { ...doc.conduits[0], style: 'wall' };
+    doc.conduits[1] = { ...doc.conduits[1], style: 'apparent' };
+    const svg = buildProjectSvgMarkup(doc, { scale: 1, offsetX: 0, offsetY: 0 }, 1200, 800);
+
+    // Faithful symbol geometry instead of placeholder circles
+    expect(svg).toContain('data-symbol-type="light_ceiling"');
+    expect(svg).toContain('data-symbol-type="outlet_low"');
+    expect(svg).toContain('data-symbol-type="door"');
+    expect(svg).toContain('data-symbol-type="qdc"');
+    // Outlet triangle polygon, door dashed swing arc, and QDC diagonal triangle
+    expect(svg).toContain('<polygon points=');
+    expect(svg).toContain('stroke-dasharray="3 3"');
+    expect(svg).toContain('points="-14,-7 14,7 -14,7"');
+    // Conduit NBR 5444 conductor ticks & dashed wall/apparent conduit styles
+    expect(svg).toContain('data-conduit-wires=');
+    expect(svg).toContain('stroke-dasharray="7 5"');
+    expect(svg).toContain('stroke-dasharray="10 3 2 3"');
+    // Symbol and room labels preserved
+    expect(svg).toContain('100VA');
+    expect(svg).toContain('SALA');
+
+    // Respects layerVisibility when hiding lighting and conduits
+    const hiddenDoc = {
+      ...doc,
+      layerVisibility: {
+        ...doc.layerVisibility,
+        lighting: false,
+        conduits: false,
+      },
+    };
+    const hiddenSvg = buildProjectSvgMarkup(hiddenDoc, { scale: 1, offsetX: 0, offsetY: 0 }, 1200, 800);
+    expect(hiddenSvg).not.toContain('data-symbol-type="light_ceiling"');
+    expect(hiddenSvg).not.toContain('data-conduit-wires=');
+    expect(hiddenSvg).toContain('data-symbol-type="outlet_low"');
+  });
 });
