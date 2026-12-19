@@ -547,6 +547,30 @@ export function resizeWallLengthMeters(wall: WallItem, nextMeters: number): Pick
   };
 }
 
+export function getQuadraticBezierLength(
+  x1: number,
+  y1: number,
+  cx: number,
+  cy: number,
+  x2: number,
+  y2: number,
+  segments = 24
+): number {
+  let total = 0;
+  let prevX = x1;
+  let prevY = y1;
+  for (let i = 1; i <= segments; i++) {
+    const t = i / segments;
+    const inv = 1 - t;
+    const x = inv * inv * x1 + 2 * inv * t * cx + t * t * x2;
+    const y = inv * inv * y1 + 2 * inv * t * cy + t * t * y2;
+    total += Math.hypot(x - prevX, y - prevY);
+    prevX = x;
+    prevY = y;
+  }
+  return total;
+}
+
 export function formatMeters(meters: number, decimals = 2): string {
   return meters.toFixed(decimals);
 }

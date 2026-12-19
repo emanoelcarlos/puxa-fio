@@ -249,16 +249,30 @@ export function computeBomFooterLayout(
   const buildItemsBlock = (
     heading: string,
     isRoom: boolean,
-    entries: Array<[string, number]>
+    entries: Array<[string, number | string]>
   ): FooterBlock => {
     let height = 26;
     const items: WrappedBomItem[] = entries.map(([name, qty]) => {
       const lines = wrapText(name, textMaxW, measureBodyText);
       height += lines.length * lineH + 4;
-      return { lines, qty: `${qty}x` };
+      return { lines, qty: typeof qty === 'number' ? `${qty}x` : qty };
     });
     return { type: 'bom-section', heading, isRoom, items, height: height + 4 };
   };
+
+  if (schedule.cables.length > 0) {
+    const cableEntries: Array<[string, string]> = schedule.cables.map((c) => {
+      const parts: string[] = [];
+      if (c.phaseMeters > 0) parts.push(`F:${c.phaseMeters.toFixed(1)}m`);
+      if (c.neutralMeters > 0) parts.push(`N:${c.neutralMeters.toFixed(1)}m`);
+      if (c.groundMeters > 0) parts.push(`T:${c.groundMeters.toFixed(1)}m`);
+      if (c.returnMeters > 0) parts.push(`R:${c.returnMeters.toFixed(1)}m`);
+      return [`Cabo ${c.gauge} (${parts.join(' ')})`, `${c.totalMeters.toFixed(1)}m`];
+    });
+    const cablesBlock = buildItemsBlock('CABEAMENTO ESTIMADO', false, cableEntries);
+    columns[0].blocks.push(cablesBlock);
+    columns[0].height += cablesBlock.height + blockGap;
+  }
 
   if (bomByRoom) {
     const rooms = Object.keys(schedule.bomByRoomMap).filter(
@@ -691,6 +705,22 @@ export function buildScheduleCsvContent(
         c.currentAmps.toFixed(1).replace('.', ','),
         c.suggestedBreakerAmps,
         c.suggestedGauge
+      );
+    }
+  }
+
+  if (schedule.cables.length > 0) {
+    pushRow('');
+    pushRow('CABEAMENTO ESTIMADO (METROS)');
+    pushRow('Bitola', 'Fase (m)', 'Neutro (m)', 'Terra (m)', 'Retorno (m)', 'Total (m)');
+    for (const c of schedule.cables) {
+      pushRow(
+        c.gauge,
+        c.phaseMeters.toFixed(1).replace('.', ','),
+        c.neutralMeters.toFixed(1).replace('.', ','),
+        c.groundMeters.toFixed(1).replace('.', ','),
+        c.returnMeters.toFixed(1).replace('.', ','),
+        c.totalMeters.toFixed(1).replace('.', ',')
       );
     }
   }

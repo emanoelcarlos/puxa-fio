@@ -7,6 +7,7 @@ import {
   expandSelectionWithGroups,
   getAllLayeredItems,
   getConduitLabelPos,
+  getQuadraticBezierLength,
   getRotateHandlePos,
   getSymbolLabelText,
   getWallDoorCuts,
@@ -205,5 +206,14 @@ describe('geometry utilities', () => {
     const resized = resizeWallLengthMeters(wall, 3.5);
     expect(resized.x2).toBeCloseTo(60 + 3.5 * PIXELS_PER_METER, 5);
     expect(resized.y2).toBeCloseTo(60, 5);
+  });
+
+  it('computes accurate arc length for straight and curved quadratic Bezier conduits', () => {
+    // Straight 3-4-5 segment => exact length 50
+    expect(getQuadraticBezierLength(0, 0, 15, 20, 30, 40)).toBeCloseTo(50, 4);
+    // Curved conduit has arc length strictly greater than chord length (100)
+    const curved = getQuadraticBezierLength(0, 0, 50, 60, 100, 0);
+    expect(curved).toBeGreaterThan(115);
+    expect(curved).toBeLessThan(125);
   });
 });

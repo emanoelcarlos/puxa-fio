@@ -25,6 +25,7 @@ describe('export utilities', () => {
     const renderedRooms = layout.columns
       .flatMap((col) => col.blocks)
       .filter((b) => b.type === 'bom-section')
+      .filter((b) => b.isRoom)
       .map((b) => b.heading);
     expect(renderedRooms).toHaveLength(8);
     expect(layout.columns.every((col) => col.blocks.length >= 2)).toBe(true);
@@ -36,8 +37,8 @@ describe('export utilities', () => {
 
     const desktopLayout = computeBomFooterLayout(1100, schedule, false, approxMeasure);
     expect(desktopLayout.colCount).toBeGreaterThanOrEqual(2);
-    expect(desktopLayout.columns[0].blocks).toHaveLength(1);
     expect(desktopLayout.columns[0].blocks[0].type).toBe('circuits');
+    expect(desktopLayout.columns[0].blocks.some((b) => b.type === 'bom-section' && b.heading === 'CABEAMENTO ESTIMADO')).toBe(true);
     expect(desktopLayout.columns[1].blocks[0].type).toBe('bom-section');
 
     const mobileLayout = computeBomFooterLayout(375, schedule, true, approxMeasure);
@@ -101,6 +102,10 @@ describe('export utilities', () => {
     expect(csv).toContain('CIRCUITOS (QUADRO)');
     expect(csv).toContain('C1;127;8;800;6,3;10;1,5mm²');
     expect(csv).toContain('C5;220;1;5500;25,0;25;4,0mm²');
+    expect(csv).toContain('CABEAMENTO ESTIMADO (METROS)');
+    expect(csv).toContain('1,5mm²;');
+    expect(csv).toContain('2,5mm²;');
+    expect(csv).toContain('4,0mm²;');
     expect(csv).toContain('LISTA DE MATERIAIS (CONSOLIDADA)');
     expect(csv).toContain('Ponto de Luz no Teto;8');
     expect(csv).toContain('LISTA DE MATERIAIS (POR CÔMODO)');

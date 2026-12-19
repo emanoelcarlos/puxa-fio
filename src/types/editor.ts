@@ -70,12 +70,22 @@ export interface CircuitSummary {
   overloadWarning: string | null;
 }
 
+export interface CableSummaryEntry {
+  gauge: string;
+  phaseMeters: number;
+  neutralMeters: number;
+  groundMeters: number;
+  returnMeters: number;
+  totalMeters: number;
+}
+
 export interface ProjectSchedule {
   totalVA: number;
   lights: number;
   outlets: number;
   conduitMeters: number;
   circuits: Record<string, CircuitSummary>;
+  cables: CableSummaryEntry[];
   bom: Record<string, number>;
   bomByRoomMap: Record<string, Record<string, number>>;
 }

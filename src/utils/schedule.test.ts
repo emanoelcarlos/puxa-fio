@@ -58,9 +58,11 @@ describe('schedule and BOM utilities', () => {
           x1: 0,
           y1: 0,
           x2: PIXELS_PER_METER * 3,
-          y2: PIXELS_PER_METER * 4, // 3-4-5 triangle => 5 meters
-          cx: 50,
-          cy: 50,
+          y2: PIXELS_PER_METER * 4, // 3-4-5 triangle => 5 meters straight
+          cx: PIXELS_PER_METER * 1.5,
+          cy: PIXELS_PER_METER * 2,
+          gauge: '2,5mm²',
+          wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 },
         }),
       ],
     };
@@ -70,7 +72,11 @@ describe('schedule and BOM utilities', () => {
     expect(schedule.totalVA).toBe(400);
     expect(schedule.lights).toBe(1);
     expect(schedule.outlets).toBe(2);
-    expect(schedule.conduitMeters).toBe(5);
+    expect(schedule.conduitMeters).toBeCloseTo(5, 3);
+    expect(schedule.cables).toHaveLength(1);
+    expect(schedule.cables[0].gauge).toBe('2,5mm²');
+    expect(schedule.cables[0].phaseMeters).toBeCloseTo(5, 3);
+    expect(schedule.cables[0].totalMeters).toBeCloseTo(15, 3);
     expect(schedule.circuits.C1).toMatchObject({
       points: 1,
       va: 100,

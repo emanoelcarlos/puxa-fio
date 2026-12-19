@@ -1,7 +1,8 @@
 import { PIXELS_PER_METER, UNASSIGNED_ROOM } from '../constants/editor';
 import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
-import type { CircuitSummary, ProjectSchedule } from '../types/editor';
+import type { CableSummaryEntry, CircuitSummary, ProjectSchedule } from '../types/editor';
 import type { CircuitVoltage, ProjectDocument, RoomTextItem, SymbolItem } from '../types/project';
+import { getQuadraticBezierLength } from './geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol, isOutletSymbol } from './normalize';
 
 const SWITCH_SECTION_NAMES: Record<string, string> = {
@@ -181,9 +182,43 @@ export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
   }
 
   let conduitMeters = 0;
+  const cableMap: Record<string, CableSummaryEntry> = {};
+
   for (const c of doc.conduits) {
-    conduitMeters += Math.hypot(c.x2 - c.x1, c.y2 - c.y1) / PIXELS_PER_METER;
+    const lenM =
+      getQuadraticBezierLength(c.x1, c.y1, c.cx, c.cy, c.x2, c.y2) / PIXELS_PER_METER;
+    conduitMeters += lenM;
+
+    const phase = Math.max(0, Number(c.wires?.phase) || 0);
+    const neutral = Math.max(0, Number(c.wires?.neutral) || 0);
+    const ground = Math.max(0, Number(c.wires?.ground) || 0);
+    const returnW = Math.max(0, Number(c.wires?.returnW) || 0);
+    const totalWires = phase + neutral + ground + returnW;
+    if (totalWires === 0) continue;
+
+    const gauge = (String(c.gauge || '2,5mm²').trim() || '2,5mm²').replace('.', ',');
+    if (!cableMap[gauge]) {
+      cableMap[gauge] = {
+        gauge,
+        phaseMeters: 0,
+        neutralMeters: 0,
+        groundMeters: 0,
+        returnMeters: 0,
+        totalMeters: 0,
+      };
+    }
+    const entry = cableMap[gauge];
+    entry.phaseMeters += lenM * phase;
+    entry.neutralMeters += lenM * neutral;
+    entry.groundMeters += lenM * ground;
+    entry.returnMeters += lenM * returnW;
+    entry.totalMeters += lenM * totalWires;
   }
 
-  return { totalVA, lights, outlets, conduitMeters, circuits, bom, bomByRoomMap };
+  const parseGaugeNum = (g: string) => parseFloat(g.replace(',', '.')) || 999;
+  const cables = Object.values(cableMap).sort(
+    (a, b) => parseGaugeNum(a.gauge) - parseGaugeNum(b.gauge) || a.gauge.localeCompare(b.gauge)
+  );
+
+  return { totalVA, lights, outlets, conduitMeters, circuits, cables, bom, bomByRoomMap };
 }

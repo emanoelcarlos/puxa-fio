@@ -214,6 +214,44 @@ export function SchedulePanel({
         )}
       </div>
 
+      {schedule.cables.length > 0 && (
+        <div>
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            Cabeamento Estimado
+          </h2>
+          <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <table className="w-full text-left text-[11px]">
+              <thead className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold">
+                <tr>
+                  <th className="py-1.5 px-2">Bitola</th>
+                  <th className="py-1.5 px-1 text-right" title="Fase">F</th>
+                  <th className="py-1.5 px-1 text-right" title="Neutro">N</th>
+                  <th className="py-1.5 px-1 text-right" title="Terra">T</th>
+                  <th className="py-1.5 px-1 text-right" title="Retorno">R</th>
+                  <th className="py-1.5 px-2 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono tabular-nums">
+                {schedule.cables.map((cable) => (
+                  <tr key={cable.gauge}>
+                    <td className="py-1.5 px-2 font-bold text-[#C2410C] dark:text-[#FB923C]">
+                      {cable.gauge}
+                    </td>
+                    <td className="py-1.5 px-1 text-right">{cable.phaseMeters.toFixed(1)}</td>
+                    <td className="py-1.5 px-1 text-right">{cable.neutralMeters.toFixed(1)}</td>
+                    <td className="py-1.5 px-1 text-right">{cable.groundMeters.toFixed(1)}</td>
+                    <td className="py-1.5 px-1 text-right">{cable.returnMeters.toFixed(1)}</td>
+                    <td className="py-1.5 px-2 text-right font-semibold">
+                      {cable.totalMeters.toFixed(1)}m
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       <div>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
