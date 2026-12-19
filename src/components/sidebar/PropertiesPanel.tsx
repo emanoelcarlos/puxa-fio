@@ -105,6 +105,12 @@ export function PropertiesPanel({
           </p>
           <p>
             <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
+              Ctrl+C / V / D
+            </kbd>{' '}
+            Copiar / Colar / Duplicar
+          </p>
+          <p>
+            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
               Ctrl+Z / Ctrl+Y
             </kbd>{' '}
             Desfazer / Refazer

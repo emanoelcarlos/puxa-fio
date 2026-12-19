@@ -40,6 +40,9 @@ describe('useEditorShortcuts', () => {
     const onTriggerImage = vi.fn();
     const undo = vi.fn();
     const redo = vi.fn();
+    const copySelected = vi.fn();
+    const pasteClipboard = vi.fn();
+    const duplicateSelected = vi.fn();
     const groupSelected = vi.fn();
     const ungroupSelected = vi.fn();
     const deleteSelected = vi.fn();
@@ -51,6 +54,9 @@ describe('useEditorShortcuts', () => {
         interactRef,
         undo,
         redo,
+        copySelected,
+        pasteClipboard,
+        duplicateSelected,
         groupSelected,
         ungroupSelected,
         deleteSelected,
@@ -105,6 +111,15 @@ describe('useEditorShortcuts', () => {
     press('g', { ctrlKey: true, shiftKey: true });
     expect(groupSelected).toHaveBeenCalledTimes(1);
     expect(ungroupSelected).toHaveBeenCalledTimes(1);
+
+    // Copy requires selection; Paste & Duplicate fire with Ctrl
+    interactRef.current.selectedItems = [{ id: 's1', kind: 'symbol' }];
+    press('c', { ctrlKey: true });
+    press('v', { ctrlKey: true });
+    press('d', { ctrlKey: true });
+    expect(copySelected).toHaveBeenCalledTimes(1);
+    expect(pasteClipboard).toHaveBeenCalledTimes(1);
+    expect(duplicateSelected).toHaveBeenCalledTimes(1);
   });
 
   it('ignores single-key tool shortcuts when Ctrl/Cmd/Alt is pressed and still handles Escape inside inputs', () => {
@@ -119,6 +134,9 @@ describe('useEditorShortcuts', () => {
         interactRef,
         undo: vi.fn(),
         redo: vi.fn(),
+        copySelected: vi.fn(),
+        pasteClipboard: vi.fn(),
+        duplicateSelected: vi.fn(),
         groupSelected: vi.fn(),
         ungroupSelected: vi.fn(),
         deleteSelected: vi.fn(),
@@ -159,6 +177,9 @@ describe('useEditorShortcuts', () => {
         interactRef,
         undo: vi.fn(),
         redo: vi.fn(),
+        copySelected: vi.fn(),
+        pasteClipboard: vi.fn(),
+        duplicateSelected: vi.fn(),
         groupSelected: vi.fn(),
         ungroupSelected: vi.fn(),
         deleteSelected: vi.fn(),

@@ -5,6 +5,9 @@ interface UseEditorShortcutsOptions {
   interactRef: MutableRefObject<CanvasInteractionState>;
   undo: () => void;
   redo: () => void;
+  copySelected: () => void;
+  pasteClipboard: () => void;
+  duplicateSelected: () => void;
   groupSelected: () => void;
   ungroupSelected: () => void;
   deleteSelected: () => void;
@@ -20,6 +23,9 @@ export function useEditorShortcuts({
   interactRef,
   undo,
   redo,
+  copySelected,
+  pasteClipboard,
+  duplicateSelected,
   groupSelected,
   ungroupSelected,
   deleteSelected,
@@ -50,6 +56,17 @@ export function useEditorShortcuts({
         } else if (key === 'y') {
           e.preventDefault();
           redo();
+        } else if (key === 'c') {
+          if (interactRef.current.selectedItems.length > 0) {
+            e.preventDefault();
+            copySelected();
+          }
+        } else if (key === 'v') {
+          e.preventDefault();
+          pasteClipboard();
+        } else if (key === 'd') {
+          e.preventDefault();
+          duplicateSelected();
         } else if (key === 'g') {
           e.preventDefault();
           if (e.shiftKey) ungroupSelected();
@@ -118,6 +135,9 @@ export function useEditorShortcuts({
     interactRef,
     undo,
     redo,
+    copySelected,
+    pasteClipboard,
+    duplicateSelected,
     groupSelected,
     ungroupSelected,
     deleteSelected,

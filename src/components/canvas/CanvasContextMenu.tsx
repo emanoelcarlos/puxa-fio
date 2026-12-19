@@ -4,9 +4,13 @@ interface CanvasContextMenuProps {
   position: ContextMenuPosition | null;
   hasSelection: boolean;
   hasSelectedSymbols: boolean;
+  canPaste: boolean;
   canGroup: boolean;
   canUngroup: boolean;
   onClose: () => void;
+  onCopy: () => void;
+  onPaste: () => void;
+  onDuplicate: () => void;
   onRotate: (deg: number) => void;
   onFlip: (axis: FlipAxis) => void;
   onGroup: () => void;
@@ -20,9 +24,13 @@ export function CanvasContextMenu({
   position,
   hasSelection,
   hasSelectedSymbols,
+  canPaste,
   canGroup,
   canUngroup,
   onClose,
+  onCopy,
+  onPaste,
+  onDuplicate,
   onRotate,
   onFlip,
   onGroup,
@@ -46,6 +54,36 @@ export function CanvasContextMenu({
       style={{ left: position.x, top: position.y }}
       className="fixed z-50 w-48 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 text-xs"
     >
+      <button
+        type="button"
+        disabled={!hasSelection}
+        onClick={() => run(onCopy)}
+        className={itemClass}
+      >
+        <span>Copiar</span>
+        <span className="font-mono text-slate-400">Ctrl+C</span>
+      </button>
+      <button
+        type="button"
+        disabled={!canPaste}
+        onClick={() => run(onPaste)}
+        className={itemClass}
+      >
+        <span>Colar</span>
+        <span className="font-mono text-slate-400">Ctrl+V</span>
+      </button>
+      <button
+        type="button"
+        disabled={!hasSelection}
+        onClick={() => run(onDuplicate)}
+        className={itemClass}
+      >
+        <span>Duplicar</span>
+        <span className="font-mono text-slate-400">Ctrl+D</span>
+      </button>
+
+      <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
       <button
         type="button"
         disabled={!hasSelectedSymbols}

@@ -26,6 +26,7 @@ import type {
   ViewportState,
 } from './types/editor';
 import type { ProjectDocument, ReferenceImageItem, SelectionRef } from './types/project';
+import { extractSelectionPayload, pasteClipboardPayload, type ClipboardPayload } from './utils/clipboard';
 import { exportCanvasPng, exportProjectJson, exportProjectSvg } from './utils/export';
 import {
   CEILING_OR_FLOOR_SYMBOLS,
@@ -81,10 +82,12 @@ function EditorWorkspace() {
   const [bomByRoomPng, setBomByRoomPng] = useState(false);
   const [zoomInput, setZoomInput] = useState('100%');
   const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(null);
+  const [hasClipboard, setHasClipboard] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
+  const clipboardRef = useRef<{ payload: ClipboardPayload; pasteCount: number } | null>(null);
   const viewRef = useRef<ViewportState>({ scale: 1.0, offsetX: 60, offsetY: 50 });
   const interactRef = useRef<CanvasInteractionState>(createInitialInteractionState());
   const pendingFitRef = useRef(true);
@@ -267,6 +270,37 @@ function EditorWorkspace() {
     [doc.gridStepMeters, doc.snapEnabled, doc.walls, commit]
   );
 
+  const copySelected = useCallback(() => {
+    const payload = extractSelectionPayload(doc, selectedItems);
+    if (!payload) return;
+    clipboardRef.current = { payload, pasteCount: 0 };
+    setHasClipboard(true);
+    showToast('Elemento(s) copiado(s)');
+  }, [doc, selectedItems, showToast]);
+
+  const pasteClipboard = useCallback(() => {
+    const entry = clipboardRef.current;
+    if (!entry) return;
+    entry.pasteCount += 1;
+    const { nextDoc, newSelection } = pasteClipboardPayload(
+      doc,
+      entry.payload,
+      entry.pasteCount * 20
+    );
+    commit(nextDoc);
+    setSelectedItems(newSelection);
+    showToast('Elemento(s) colado(s)');
+  }, [doc, commit, showToast]);
+
+  const duplicateSelected = useCallback(() => {
+    const payload = extractSelectionPayload(doc, selectedItems);
+    if (!payload) return;
+    const { nextDoc, newSelection } = pasteClipboardPayload(doc, payload, 20);
+    commit(nextDoc);
+    setSelectedItems(newSelection);
+    showToast('Elemento(s) duplicado(s)');
+  }, [doc, selectedItems, commit, showToast]);
+
   const deleteSelected = useCallback(() => {
     if (selectedItems.length === 0) return;
     const toDelete = new Set(selectedItems.map((i) => `${i.kind}:${i.id}`));
@@ -438,6 +472,9 @@ function EditorWorkspace() {
     interactRef,
     undo,
     redo,
+    copySelected,
+    pasteClipboard,
+    duplicateSelected,
     groupSelected,
     ungroupSelected,
     deleteSelected,
@@ -605,11 +642,15 @@ function EditorWorkspace() {
         position={contextMenu}
         hasSelection={selectedItems.length > 0}
         hasSelectedSymbols={selectedItems.some((i) => i.kind === 'symbol')}
+        canPaste={hasClipboard}
         canGroup={selectedItems.length >= 2}
         canUngroup={doc.groups.some((g) =>
           g.members.some((m) => selectedItems.some((s) => s.id === m.id && s.kind === m.kind))
         )}
         onClose={() => setContextMenu(null)}
+        onCopy={copySelected}
+        onPaste={pasteClipboard}
+        onDuplicate={duplicateSelected}
         onRotate={rotateSelected}
         onFlip={flipSelected}
         onGroup={groupSelected}
