@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { ContextMenuPosition, FlipAxis, LayerDirection } from '../../types/editor';
 
 interface CanvasContextMenuProps {
@@ -43,6 +44,29 @@ export function CanvasContextMenu({
   onFitToScreen,
   onDelete,
 }: CanvasContextMenuProps) {
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!position) return;
+
+    const handleOutsidePointerDown = (e: Event) => {
+      const target = e.target as Node | null;
+      if (menuRef.current && target && menuRef.current.contains(target)) return;
+      onClose();
+    };
+
+    const handleWindowBlur = () => onClose();
+
+    window.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    window.addEventListener('mousedown', handleOutsidePointerDown, true);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+      window.removeEventListener('mousedown', handleOutsidePointerDown, true);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, [position, onClose]);
+
   if (!position) return null;
 
   const run = (fn: () => void) => {
@@ -55,6 +79,7 @@ export function CanvasContextMenu({
 
   return (
     <div
+      ref={menuRef}
       style={{ left: position.x, top: position.y }}
       className="fixed z-50 w-48 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1.5 text-xs"
     >
