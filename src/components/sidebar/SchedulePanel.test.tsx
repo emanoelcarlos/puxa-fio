@@ -145,4 +145,29 @@ describe('SchedulePanel', () => {
     expect(screen.getByText('25.0 A')).toBeInTheDocument();
     expect(screen.getByText('25A / 4,0mm²')).toBeInTheDocument();
   });
+
+  it('displays NBR 5410 compliance status per room when room areas are defined', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...EMPTY_PROJECT_STATE,
+        texts: [normalizeText({ id: 't1', x: 50, y: 50, label: 'BANHEIRO', area: '5,0 m²' })],
+        symbols: [
+          normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 50, y: 50, circuit: 'C1', power: 100 }),
+          normalizeSymbol({ id: 'o1', type: 'outlet_mid', x: 60, y: 50, circuit: 'C3', power: 600 }),
+        ],
+      })
+    );
+
+    render(
+      <ProjectProvider>
+        <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('Verificação NBR 5410')).toBeInTheDocument();
+    expect(screen.getByText('1/1 OK')).toBeInTheDocument();
+    expect(screen.getByText('Luz: 100/100 VA')).toBeInTheDocument();
+    expect(screen.getByText('TUGs: 1/1')).toBeInTheDocument();
+  });
 });

@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_PROJECT_STATE, PIXELS_PER_METER, UNASSIGNED_ROOM } from '../constants/editor';
 import {
   circuitTagMatches,
+  computeRoomNbrMinimums,
   computeScheduleAndBom,
   getAutoSymbolRoomName,
   getBomItemLabel,
   getSymbolRoomName,
+  parseRoomAreaM2,
 } from './schedule';
 import { normalizeConduit, normalizeSymbol, normalizeText } from './normalize';
 
@@ -136,5 +138,51 @@ describe('schedule and BOM utilities', () => {
     expect(schedule.circuits.C3.voltage).toBe(127);
     expect(schedule.circuits.C3.suggestedBreakerAmps).toBe(25);
     expect(schedule.circuits.C3.overloadWarning).toMatch(/acima de 20 A/i);
+  });
+
+  it('parses room areas and checks NBR 5410 minimum lighting and TUG compliance per room', () => {
+    expect(parseRoomAreaM2('10,5 m²')).toBe(10.5);
+    expect(parseRoomAreaM2('6.0m²')).toBe(6);
+    expect(parseRoomAreaM2('sem área')).toBeNull();
+
+    // NBR 5410 lighting rule: <=6m² => 100VA; 10m² => 100 + 60 = 160VA
+    expect(computeRoomNbrMinimums('BANHEIRO', 5)).toEqual({
+      requiredLightingVA: 100,
+      requiredTugCount: 1,
+    });
+    expect(computeRoomNbrMinimums('SALA DE ESTAR', 10)).toEqual({
+      requiredLightingVA: 160,
+      requiredTugCount: 3,
+    });
+
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      texts: [
+        normalizeText({ id: 't1', x: 50, y: 50, label: 'BANHEIRO', area: '5,0 m²' }),
+        normalizeText({ id: 't2', x: 300, y: 50, label: 'SALA DE ESTAR', area: '10,0 m²' }),
+      ],
+      symbols: [
+        normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 50, y: 50, power: 100, customRoom: 'BANHEIRO' }),
+        normalizeSymbol({ id: 'o1', type: 'outlet_mid', x: 60, y: 50, power: 600, customRoom: 'BANHEIRO' }),
+        normalizeSymbol({ id: 'l2', type: 'light_ceiling', x: 300, y: 50, power: 100, customRoom: 'SALA DE ESTAR' }),
+      ],
+    };
+
+    const schedule = computeScheduleAndBom(doc);
+    expect(schedule.roomCompliance).toHaveLength(2);
+    expect(schedule.roomCompliance[0]).toMatchObject({
+      room: 'BANHEIRO',
+      isCompliant: true,
+      lightingOk: true,
+      tugOk: true,
+    });
+    expect(schedule.roomCompliance[1]).toMatchObject({
+      room: 'SALA DE ESTAR',
+      isCompliant: false,
+      lightingOk: false,
+      tugOk: false,
+      installedLightingVA: 100,
+      requiredLightingVA: 160,
+    });
   });
 });

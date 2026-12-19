@@ -1,6 +1,11 @@
 import { PIXELS_PER_METER, UNASSIGNED_ROOM } from '../constants/editor';
 import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
-import type { CableSummaryEntry, CircuitSummary, ProjectSchedule } from '../types/editor';
+import type {
+  CableSummaryEntry,
+  CircuitSummary,
+  ProjectSchedule,
+  RoomNbrCompliance,
+} from '../types/editor';
 import type { CircuitVoltage, ProjectDocument, RoomTextItem, SymbolItem } from '../types/project';
 import { getQuadraticBezierLength } from './geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol, isOutletSymbol } from './normalize';
@@ -67,6 +72,37 @@ export function getBomItemLabel(symbol: SymbolItem): string | null {
   }
 
   return meta.name;
+}
+
+export function parseRoomAreaM2(areaText: string | undefined): number | null {
+  if (!areaText) return null;
+  const match = areaText.match(/(\d+(?:[.,]\d+)?)/);
+  if (!match) return null;
+  const value = parseFloat(match[1].replace(',', '.'));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+export function computeRoomNbrMinimums(
+  roomName: string,
+  areaM2: number
+): { requiredLightingVA: number; requiredTugCount: number } {
+  const requiredLightingVA =
+    areaM2 <= 6 ? 100 : 100 + Math.floor((areaM2 - 6) / 4) * 60;
+
+  const estimatedPerimeter = 4 * Math.sqrt(areaM2);
+  let requiredTugCount = 1;
+
+  if (/banh|lavabo|\bwc\b/i.test(roomName)) {
+    requiredTugCount = 1;
+  } else if (/cozinh|copa|servi[cç]|lavand/i.test(roomName)) {
+    requiredTugCount = Math.max(2, Math.ceil(estimatedPerimeter / 3.5));
+  } else if (/varand|sacad|garag|hall|corredor|circula/i.test(roomName)) {
+    requiredTugCount = 1;
+  } else if (areaM2 > 6) {
+    requiredTugCount = Math.max(1, Math.ceil(estimatedPerimeter / 5));
+  }
+
+  return { requiredLightingVA, requiredTugCount };
 }
 
 export function computeCircuitSizing(
@@ -138,14 +174,16 @@ export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
     }
   }
 
+  const roomLoadTotals: Record<string, { lightingVA: number; tugCount: number }> = {};
+
   for (const s of doc.symbols) {
     const meta = SYMBOL_CATALOG[s.type];
     if (!meta) continue;
 
+    const roomName = getSymbolRoomName(s, doc.texts);
     const bomLabel = getBomItemLabel(s);
     if (bomLabel) {
       bom[bomLabel] = (bom[bomLabel] || 0) + 1;
-      const roomName = getSymbolRoomName(s, doc.texts);
       if (!bomByRoomMap[roomName]) bomByRoomMap[roomName] = {};
       bomByRoomMap[roomName][bomLabel] = (bomByRoomMap[roomName][bomLabel] || 0) + 1;
     }
@@ -153,7 +191,19 @@ export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
     const power = Number(s.power) || 0;
     totalVA += power;
     const isLight = s.type.startsWith('light_');
-    if (isLight) lights++;
+    const isTug =
+      (isOutletSymbol(s.type) && s.type !== 'outlet_tue') || s.type === 'switch_outlet';
+
+    if (!roomLoadTotals[roomName]) {
+      roomLoadTotals[roomName] = { lightingVA: 0, tugCount: 0 };
+    }
+    if (isLight) {
+      lights++;
+      roomLoadTotals[roomName].lightingVA += power;
+    }
+    if (isTug) {
+      roomLoadTotals[roomName].tugCount += 1;
+    }
     if (isOutletSymbol(s.type) || s.type === 'switch_outlet' || s.type === 'ac_point') outlets++;
     if (power > 0 && s.circuit) {
       if (!rawCircuits[s.circuit]) {
@@ -220,5 +270,40 @@ export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
     (a, b) => parseGaugeNum(a.gauge) - parseGaugeNum(b.gauge) || a.gauge.localeCompare(b.gauge)
   );
 
-  return { totalVA, lights, outlets, conduitMeters, circuits, cables, bom, bomByRoomMap };
+  const seenRooms = new Set<string>();
+  const roomCompliance: RoomNbrCompliance[] = [];
+  for (const t of doc.texts) {
+    const roomName = String(t.label || 'AMBIENTE').trim().toUpperCase();
+    const areaM2 = parseRoomAreaM2(t.area);
+    if (!roomName || areaM2 === null || seenRooms.has(roomName)) continue;
+    seenRooms.add(roomName);
+
+    const { requiredLightingVA, requiredTugCount } = computeRoomNbrMinimums(roomName, areaM2);
+    const installed = roomLoadTotals[roomName] || { lightingVA: 0, tugCount: 0 };
+    const lightingOk = installed.lightingVA >= requiredLightingVA;
+    const tugOk = installed.tugCount >= requiredTugCount;
+    roomCompliance.push({
+      room: roomName,
+      areaM2,
+      installedLightingVA: installed.lightingVA,
+      requiredLightingVA,
+      installedTugCount: installed.tugCount,
+      requiredTugCount,
+      lightingOk,
+      tugOk,
+      isCompliant: lightingOk && tugOk,
+    });
+  }
+
+  return {
+    totalVA,
+    lights,
+    outlets,
+    conduitMeters,
+    circuits,
+    cables,
+    roomCompliance,
+    bom,
+    bomByRoomMap,
+  };
 }

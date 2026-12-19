@@ -79,6 +79,18 @@ export interface CableSummaryEntry {
   totalMeters: number;
 }
 
+export interface RoomNbrCompliance {
+  room: string;
+  areaM2: number;
+  installedLightingVA: number;
+  requiredLightingVA: number;
+  installedTugCount: number;
+  requiredTugCount: number;
+  lightingOk: boolean;
+  tugOk: boolean;
+  isCompliant: boolean;
+}
+
 export interface ProjectSchedule {
   totalVA: number;
   lights: number;
@@ -86,6 +98,7 @@ export interface ProjectSchedule {
   conduitMeters: number;
   circuits: Record<string, CircuitSummary>;
   cables: CableSummaryEntry[];
+  roomCompliance: RoomNbrCompliance[];
   bom: Record<string, number>;
   bomByRoomMap: Record<string, Record<string, number>>;
 }

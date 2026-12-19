@@ -252,6 +252,69 @@ export function SchedulePanel({
         </div>
       )}
 
+      {schedule.roomCompliance.length > 0 &&
+        (() => {
+          const okCount = schedule.roomCompliance.filter((r) => r.isCompliant).length;
+          return (
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Verificação NBR 5410
+                </h2>
+                <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+                  {okCount}/{schedule.roomCompliance.length} OK
+                </span>
+              </div>
+              <ul className="space-y-1.5 text-[11px]">
+                {schedule.roomCompliance.map((entry) => (
+                  <li
+                    key={entry.room}
+                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-700 dark:text-slate-200 truncate">
+                        {entry.room}{' '}
+                        <span className="font-mono font-normal text-slate-500 dark:text-slate-400">
+                          ({entry.areaM2.toFixed(1).replace('.', ',')} m²)
+                        </span>
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold shrink-0 ${
+                          entry.isCompliant
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                        }`}
+                      >
+                        {entry.isCompliant ? 'OK' : 'Ajustar'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between font-mono tabular-nums text-[10px]">
+                      <span
+                        className={
+                          entry.lightingOk
+                            ? 'text-slate-600 dark:text-slate-300'
+                            : 'text-amber-700 dark:text-amber-400 font-semibold'
+                        }
+                      >
+                        Luz: {entry.installedLightingVA}/{entry.requiredLightingVA} VA
+                      </span>
+                      <span
+                        className={
+                          entry.tugOk
+                            ? 'text-slate-600 dark:text-slate-300'
+                            : 'text-amber-700 dark:text-amber-400 font-semibold'
+                        }
+                      >
+                        TUGs: {entry.installedTugCount}/{entry.requiredTugCount}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })()}
+
       <div>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
