@@ -155,4 +155,39 @@ describe('geometry utilities', () => {
       { id: 's2', kind: 'symbol' },
     ]);
   });
+
+  it('hit-tests doors across their leaf, swing arc, and doorway opening and windows across their full width', () => {
+    const wall = normalizeWall({ id: 'w1', x1: 0, y1: 100, x2: 400, y2: 100 });
+    const door = normalizeSymbol({
+      id: 'd1',
+      type: 'door',
+      x: 100,
+      y: 100,
+      rotation: 0,
+      widthMeters: 0.8, // 48px
+    });
+    const win = normalizeSymbol({
+      id: 'win1',
+      type: 'window',
+      x: 260,
+      y: 100,
+      rotation: 0,
+      widthMeters: 1.4, // 84px => halfW = 42px
+    });
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      walls: [wall],
+      symbols: [door, win],
+    };
+
+    // Door leaf tip (0, -48) and arc/interior (+30, -30) and threshold (+40, 0)
+    expect(hitTestElements(doc, { x: 100, y: 54 })).toEqual({ id: 'd1', kind: 'symbol' });
+    expect(hitTestElements(doc, { x: 130, y: 70 })).toEqual({ id: 'd1', kind: 'symbol' });
+    expect(hitTestElements(doc, { x: 140, y: 100 })).toEqual({ id: 'd1', kind: 'symbol' });
+    // Far outside the door swing hits the wall instead
+    expect(hitTestElements(doc, { x: 60, y: 100 })).toEqual({ id: 'w1', kind: 'wall' });
+
+    // Window edge (+38px from center) selects the window instead of the wall
+    expect(hitTestElements(doc, { x: 298, y: 100 })).toEqual({ id: 'win1', kind: 'symbol' });
+  });
 });

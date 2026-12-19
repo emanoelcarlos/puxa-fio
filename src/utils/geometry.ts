@@ -457,11 +457,36 @@ export function getWallDoorCuts(
   return cuts.sort((a, b) => a[0] - b[0]);
 }
 
+export function hitTestSymbol(item: SymbolItem, worldPt: Point2D): boolean {
+  if (item.type === 'door' || item.type === 'window') {
+    const rad = -((item.rotation || 0) * Math.PI) / 180;
+    const dx = worldPt.x - item.x;
+    const dy = worldPt.y - item.y;
+    const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+    const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+    const lx = item.flipX ? -rx : rx;
+    const ly = item.flipY ? -ry : ry;
+
+    if (item.type === 'door') {
+      const r = Math.max(0.3, item.widthMeters || 0.8) * PIXELS_PER_METER;
+      if (Math.hypot(lx, ly) <= 14) return true;
+      if (distToSegment(lx, ly, 0, 0, 0, -r) <= 10) return true;
+      if (distToSegment(lx, ly, 0, 0, r, 0) <= 10) return true;
+      return lx >= -6 && ly <= 6 && Math.hypot(lx, ly) <= r + 8;
+    }
+
+    const halfW = (Math.max(0.4, item.widthMeters || 1.2) * PIXELS_PER_METER) / 2;
+    return Math.abs(lx) <= halfW + 6 && Math.abs(ly) <= 12;
+  }
+
+  return Math.hypot(worldPt.x - item.x, worldPt.y - item.y) < 18;
+}
+
 export function hitTestElements(doc: ProjectDocument, worldPt: Point2D): SelectionRef | null {
   const ordered = getAllLayeredItems(doc);
   for (let i = ordered.length - 1; i >= 0; i--) {
     const { kind, item } = ordered[i];
-    if (kind === 'symbol' && Math.hypot(worldPt.x - item.x, worldPt.y - item.y) < 18) {
+    if (kind === 'symbol' && hitTestSymbol(item, worldPt)) {
       return { id: item.id, kind };
     }
     if (kind === 'wall' && distToSegment(worldPt.x, worldPt.y, item.x1, item.y1, item.x2, item.y2) < 10) {
