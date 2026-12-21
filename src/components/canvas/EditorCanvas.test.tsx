@@ -341,4 +341,136 @@ describe('EditorCanvas marquee selection', () => {
     );
     expect(canvas.className).toContain('cursor-crosshair');
   });
+
+  it('moves elements when dragging them with the Move (pan) tool and pans the canvas only on empty background', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      snapEnabled: false,
+      symbols: [normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 150, y: 150 })],
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
+
+    const canvasRef: { current: HTMLCanvasElement | null } = { current: null };
+    const viewRef: { current: ViewportState } = { current: { scale: 1, offsetX: 0, offsetY: 0 } };
+    const interactRef = createInteractRef();
+    interactRef.current.tool = 'pan';
+
+    const { container } = render(
+      <ProjectProvider>
+        <EditorCanvas
+          canvasRef={canvasRef}
+          viewRef={viewRef}
+          interactRef={interactRef}
+          tool="pan"
+          setTool={vi.fn()}
+          selectedItems={[]}
+          setSelectedItems={vi.fn()}
+          zoomInput="100%"
+          setZoomInput={vi.fn()}
+          setZoomLevel={vi.fn()}
+          fitToScreen={vi.fn()}
+          screenToWorld={(sx, sy) => ({
+            x: (sx - viewRef.current.offsetX) / viewRef.current.scale,
+            y: (sy - viewRef.current.offsetY) / viewRef.current.scale,
+          })}
+          addSymbolAt={vi.fn()}
+          handleImageFile={vi.fn()}
+          onOpenContextMenu={vi.fn()}
+          onCloseContextMenu={vi.fn()}
+          draw={vi.fn()}
+          leftHiddenDesktop={false}
+          rightHiddenDesktop={false}
+          calibration={null}
+          onUpdateCalibration={vi.fn()}
+          onApplyCalibration={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+
+    const dispatchPointer = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      init: MouseEventInit & { pointerId?: number }
+    ) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(ev, 'pointerId', { value: init.pointerId ?? 1 });
+      Object.defineProperty(ev, 'pointerType', { value: 'mouse' });
+      fireEvent(canvas, ev);
+    };
+
+    // 1. Dragging directly on symbol s1 moves the symbol, NOT the canvas viewport
+    dispatchPointer('pointerdown', { clientX: 150, clientY: 150, button: 0, pointerId: 1 });
+    expect(interactRef.current.isDragging).toBe(true);
+    expect(interactRef.current.isPanning).toBe(false);
+    dispatchPointer('pointermove', { clientX: 210, clientY: 190, pointerId: 1 });
+    dispatchPointer('pointerup', { clientX: 210, clientY: 190, button: 0, pointerId: 1 });
+
+    const storedAfterMove = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    expect(storedAfterMove.symbols[0].x).toBe(210);
+    expect(storedAfterMove.symbols[0].y).toBe(190);
+    expect(viewRef.current.offsetX).toBe(0);
+    expect(viewRef.current.offsetY).toBe(0);
+
+    // 2. Dragging on empty space pans the canvas viewport
+    dispatchPointer('pointerdown', { clientX: 400, clientY: 400, button: 0, pointerId: 2 });
+    expect(interactRef.current.isPanning).toBe(true);
+    dispatchPointer('pointermove', { clientX: 450, clientY: 430, pointerId: 2 });
+    dispatchPointer('pointerup', { clientX: 450, clientY: 430, button: 0, pointerId: 2 });
+
+    expect(viewRef.current.offsetX).toBe(50);
+    expect(viewRef.current.offsetY).toBe(30);
+  });
+
+  it('displays an active circuit highlight chip on the canvas and clears it on click', async () => {
+    const user = userEvent.setup();
+    const onClearHighlightedCircuit = vi.fn();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
+
+    render(
+      <ProjectProvider>
+        <EditorCanvas
+          canvasRef={{ current: null }}
+          viewRef={{ current: { scale: 1, offsetX: 0, offsetY: 0 } }}
+          interactRef={createInteractRef()}
+          tool="select"
+          setTool={vi.fn()}
+          selectedItems={[]}
+          setSelectedItems={vi.fn()}
+          zoomInput="100%"
+          setZoomInput={vi.fn()}
+          setZoomLevel={vi.fn()}
+          fitToScreen={vi.fn()}
+          screenToWorld={(sx, sy) => ({ x: sx, y: sy })}
+          addSymbolAt={vi.fn()}
+          handleImageFile={vi.fn()}
+          onOpenContextMenu={vi.fn()}
+          onCloseContextMenu={vi.fn()}
+          draw={vi.fn()}
+          leftHiddenDesktop={false}
+          rightHiddenDesktop={false}
+          calibration={null}
+          onUpdateCalibration={vi.fn()}
+          onApplyCalibration={vi.fn()}
+          highlightedCircuit="C2"
+          onClearHighlightedCircuit={onClearHighlightedCircuit}
+        />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('C2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Limpar destaque do circuito C2' }));
+    expect(onClearHighlightedCircuit).toHaveBeenCalledTimes(1);
+  });
 });

@@ -142,7 +142,7 @@ export function Header({
         <button
           type="button"
           onClick={() => setTool('pan')}
-          title="Mover visualização do canvas (Atalho: M ou segurar Espaço)"
+          title="Mover elementos ou arrastar o fundo para mover a tela (Atalho: M ou segurar Espaço)"
           className={toolClass('pan')}
         >
           <PanToolIcon />

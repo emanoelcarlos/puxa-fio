@@ -777,6 +777,8 @@ function EditorWorkspace() {
           calibration={calibration}
           onUpdateCalibration={setCalibration}
           onApplyCalibration={applyImageCalibration}
+          highlightedCircuit={highlightedCircuit}
+          onClearHighlightedCircuit={() => setHighlightedCircuit(null)}
           onFloorChanged={() => {
             pendingFitRef.current = true;
             setSelectedItems([]);

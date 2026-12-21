@@ -160,7 +160,7 @@ export function LeftSidebar({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-3.5">
+      <div className="flex-1 overflow-y-auto p-2.5 space-y-5">
         {groupedEntries.length === 0 ? (
           <div className="py-8 px-3 text-center space-y-2">
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -176,10 +176,15 @@ export function LeftSidebar({
           </div>
         ) : (
           groupedEntries.map(([category, items]) => (
-            <div key={category}>
-              <h3 className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5 px-0.5">
-                {CATEGORY_LABELS[category as SymbolCategory] ?? category}
-              </h3>
+            <section key={category}>
+              <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-200 dark:border-slate-800">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-slate-100 border-l-2 border-[#EA580C] pl-2 leading-none py-0.5">
+                  {CATEGORY_LABELS[category as SymbolCategory] ?? category}
+                </h3>
+                <span className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                  {items.length}
+                </span>
+              </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {items.map((item) => (
                   <button
@@ -206,7 +211,7 @@ export function LeftSidebar({
                   </button>
                 ))}
               </div>
-            </div>
+            </section>
           ))
         )}
       </div>

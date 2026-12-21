@@ -57,7 +57,7 @@ const TOOL_HINTS: Partial<Record<EditorTool, string>> = {
   wall: 'Parede: clique e arraste para desenhar (Shift: trava 45°/90°)',
   conduit: 'Eletroduto: clique e arraste entre dois pontos (Shift: trava 45°/90°)',
   text: 'Cômodo: clique na planta para inserir um rótulo de ambiente',
-  pan: 'Mover tela: arraste o canvas para deslocar a visualização',
+  pan: 'Mover: arraste um elemento ou o fundo vazio para mover a tela',
 };
 
 function dedupeSelection(items: SelectionRef[]): SelectionRef[] {
@@ -96,6 +96,8 @@ interface EditorCanvasProps {
   calibration: ImageCalibrationState | null;
   onUpdateCalibration: (next: ImageCalibrationState | null) => void;
   onApplyCalibration: (realMeters: number) => void;
+  highlightedCircuit?: string | null;
+  onClearHighlightedCircuit?: () => void;
   onFloorChanged?: () => void;
   showToast?: (msg: string) => void;
 }
@@ -123,6 +125,8 @@ export function EditorCanvas({
   calibration,
   onUpdateCalibration,
   onApplyCalibration,
+  highlightedCircuit = null,
+  onClearHighlightedCircuit,
   onFloorChanged,
   showToast,
 }: EditorCanvasProps) {
@@ -207,7 +211,7 @@ export function EditorCanvas({
     const snapped = snapPointToGrid(rawWorld, doc.gridStepMeters, doc.snapEnabled);
     const it = interactRef.current;
 
-    if (e.button === 1 || it.tool === 'pan' || it.spacePressed) {
+    if (e.button === 1 || it.spacePressed) {
       it.isPanning = true;
       it.dragStartScreen = {
         x: e.clientX - viewRef.current.offsetX,
@@ -216,6 +220,37 @@ export function EditorCanvas({
       return;
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (it.tool === 'pan' && !calibration) {
+      const hit = hitTestElements(doc, rawWorld);
+      if (hit) {
+        const expanded = expandSelectionWithGroups(doc, hit);
+        const alreadySelected = expanded.every((member) =>
+          selectedItems.some((i) => i.id === member.id && i.kind === member.kind)
+        );
+        const nextSelection = alreadySelected ? selectedItems : expanded;
+        it.selectedItems = nextSelection;
+        setSelectedItems(nextSelection);
+
+        const hasUnlocked = nextSelection.some((ref) => !isElementLocked(doc, ref));
+        if (hasUnlocked) {
+          it.dragHandle = { type: 'move' };
+          it.isDragging = true;
+          it.dragStartWorld = rawWorld;
+          it.dragSnapshot = structuredClone(doc);
+          dragSnapshotPushedRef.current = false;
+        }
+        draw();
+        return;
+      }
+
+      it.isPanning = true;
+      it.dragStartScreen = {
+        x: e.clientX - viewRef.current.offsetX,
+        y: e.clientY - viewRef.current.offsetY,
+      };
+      return;
+    }
 
     if (calibration) {
       if (!calibration.p1) {
@@ -826,7 +861,7 @@ export function EditorCanvas({
           }`}
         />
 
-      {/* Status Hint & Coordinates */}
+      {/* Status Hint, Coordinates & Active Circuit Highlight Chip */}
       {(() => {
         const activeHint = calibration
           ? !calibration.p1
@@ -836,20 +871,39 @@ export function EditorCanvas({
               : 'Calibração: informe a medida real em metros para ajustar a escala'
           : TOOL_HINTS[tool] || null;
         return (
-          <div
-            className={`absolute top-2.5 left-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2.5 py-1 rounded-lg text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 shadow-xs flex items-center gap-2 pointer-events-none ${
-              activeHint ? 'right-2.5 sm:right-auto max-w-[calc(100%-1.25rem)]' : ''
-            }`}
-          >
-            {activeHint && (
-              <>
-                <span className="min-w-0 flex-1 truncate">{activeHint}</span>
-                <span className="text-slate-300 dark:text-slate-700 shrink-0">|</span>
-              </>
+          <div className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center gap-1.5 pointer-events-none">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2.5 py-1 rounded-lg text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 shadow-xs flex items-center gap-2 max-w-full">
+              {activeHint && (
+                <>
+                  <span className="min-w-0 flex-1 truncate">{activeHint}</span>
+                  <span className="text-slate-300 dark:text-slate-700 shrink-0">|</span>
+                </>
+              )}
+              <span className="font-mono text-[11px] tabular-nums text-[#C2410C] dark:text-[#FB923C] shrink-0">
+                {cursorCoords}
+              </span>
+            </div>
+
+            {highlightedCircuit && onClearHighlightedCircuit && (
+              <div className="pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 pl-2.5 pr-1 py-0.5 rounded-lg text-[11px] text-slate-700 dark:text-slate-200 shadow-xs flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C] shrink-0" />
+                <span>
+                  Destaque:{' '}
+                  <strong className="font-mono text-[#C2410C] dark:text-[#FB923C]">
+                    {highlightedCircuit}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={onClearHighlightedCircuit}
+                  title="Limpar destaque do circuito (Esc)"
+                  aria-label={`Limpar destaque do circuito ${highlightedCircuit}`}
+                  className="p-1 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  <CloseIcon className="w-3 h-3" />
+                </button>
+              </div>
             )}
-            <span className="font-mono text-[11px] tabular-nums text-[#C2410C] dark:text-[#FB923C] shrink-0">
-              {cursorCoords}
-            </span>
           </div>
         );
       })()}

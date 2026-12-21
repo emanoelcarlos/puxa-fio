@@ -146,15 +146,22 @@ describe('SchedulePanel', () => {
     expect(screen.getByText('25A / 4,0mm²')).toBeInTheDocument();
   });
 
-  it('displays NBR 5410 compliance status per room when room areas are defined', () => {
+  it('displays plain-language NBR 5410 compliance status and actionable missing items per room', async () => {
+    const user = userEvent.setup();
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
         ...EMPTY_PROJECT_STATE,
-        texts: [normalizeText({ id: 't1', x: 50, y: 50, label: 'BANHEIRO', area: '5,0 m²' })],
+        texts: [
+          normalizeText({ id: 't1', x: 50, y: 50, label: 'BANHEIRO', area: '5,0 m²' }),
+          normalizeText({ id: 't2', x: 300, y: 50, label: 'SALA', area: '12,0 m²' }),
+        ],
         symbols: [
           normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 50, y: 50, circuit: 'C1', power: 100 }),
           normalizeSymbol({ id: 'o1', type: 'outlet_mid', x: 60, y: 50, circuit: 'C3', power: 600 }),
+          normalizeSymbol({ id: 'l2', type: 'light_ceiling', x: 300, y: 50, circuit: 'C1', power: 100 }),
+          normalizeSymbol({ id: 'o2', type: 'outlet_low', x: 310, y: 50, circuit: 'C2', power: 100 }),
+          normalizeSymbol({ id: 'o3', type: 'outlet_low', x: 320, y: 50, circuit: 'C2', power: 100 }),
         ],
       })
     );
@@ -166,9 +173,15 @@ describe('SchedulePanel', () => {
     );
 
     expect(screen.getByText('Verificação NBR 5410')).toBeInTheDocument();
-    expect(screen.getByText('1/1 OK')).toBeInTheDocument();
-    expect(screen.getByText('Luz: 100/100 VA')).toBeInTheDocument();
-    expect(screen.getByText('TUGs: 1/1')).toBeInTheDocument();
+    expect(screen.getByText('1/2 OK')).toBeInTheDocument();
+    // SALA (12m²) needs 160 VA lighting and 3 common outlets -> missing 60 VA and 1 outlet
+    expect(screen.getByText('60 VA')).toBeInTheDocument();
+    expect(screen.getByText(/Falta 1 tomada comum/)).toBeInTheDocument();
+
+    // Compliant room (BANHEIRO) is collapsed by default and expands via Detalhes
+    expect(screen.getByText('1 cômodo conforme')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /1 cômodo conforme/i }));
+    expect(screen.getByText(/BANHEIRO/)).toBeInTheDocument();
   });
 
   it('toggles between active floor and whole-building consolidated schedule when multiple floors exist', async () => {

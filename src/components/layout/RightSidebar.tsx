@@ -95,22 +95,24 @@ export function RightSidebar({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3.5">
+      <div className="flex-1 overflow-y-auto">
         {tab === 'props' ? (
-          <PropertiesPanel
-            selectedItems={selectedItems}
-            onDeleteSelected={onDeleteSelected}
-            onFlipSelected={onFlipSelected}
-            onAlignSelected={onAlignSelected}
-            onGroup={onGroup}
-            onUngroup={onUngroup}
-            onToggleLockSelected={onToggleLockSelected}
-            onUnlockAll={onUnlockAll}
-            onChangeLayer={onChangeLayer}
-            calibratingImageId={calibratingImageId}
-            onStartImageCalibration={onStartImageCalibration}
-            onCancelImageCalibration={onCancelImageCalibration}
-          />
+          <div className="p-3.5">
+            <PropertiesPanel
+              selectedItems={selectedItems}
+              onDeleteSelected={onDeleteSelected}
+              onFlipSelected={onFlipSelected}
+              onAlignSelected={onAlignSelected}
+              onGroup={onGroup}
+              onUngroup={onUngroup}
+              onToggleLockSelected={onToggleLockSelected}
+              onUnlockAll={onUnlockAll}
+              onChangeLayer={onChangeLayer}
+              calibratingImageId={calibratingImageId}
+              onStartImageCalibration={onStartImageCalibration}
+              onCancelImageCalibration={onCancelImageCalibration}
+            />
+          </div>
         ) : (
           <SchedulePanel
             setSelectedItems={setSelectedItems}

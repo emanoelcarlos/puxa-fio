@@ -227,14 +227,17 @@ export function PropertiesPanel({
         </div>
 
         {lockedCount > 0 && (
-          <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
-              {lockedCount} {lockedCount === 1 ? 'elemento bloqueado' : 'elementos bloqueados'}
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+              <LockIcon className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>
+                {lockedCount} {lockedCount === 1 ? 'elemento bloqueado' : 'elementos bloqueados'}
+              </span>
             </span>
             <button
               type="button"
               onClick={handleUnlockAll}
-              className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 shrink-0 transition"
+              className="font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline shrink-0"
             >
               Desbloquear todos
             </button>
@@ -490,14 +493,15 @@ export function PropertiesPanel({
       </div>
 
       {singleLocked && (
-        <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 flex items-center justify-between gap-2">
-          <span className="text-[11px] text-amber-800 dark:text-amber-300 leading-snug">
-            Elemento bloqueado (não pode ser movido nem selecionado com retângulo).
+        <div className="pb-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 min-w-0">
+            <LockIcon className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span className="truncate">Elemento bloqueado</span>
           </span>
           <button
             type="button"
             onClick={handleToggleLockSelection}
-            className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer shrink-0 transition"
+            className="font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline shrink-0"
           >
             Desbloquear
           </button>
@@ -593,9 +597,11 @@ export function PropertiesPanel({
               )}
 
               {isMultiSwitchSymbol(sym.type) && (
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+                <div className="py-2.5 border-y border-slate-200 dark:border-slate-800 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold">Teclas / Seções ({secs.length})</span>
+                    <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      Teclas / Seções ({secs.length})
+                    </span>
                     {secs.length < maxButtons && (
                       <button
                         type="button"
@@ -604,7 +610,7 @@ export function PropertiesPanel({
                             sections: [...(el.sections || secs), 'simple' as const],
                           }))
                         }
-                        className="px-2 py-0.5 rounded bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] text-[11px] font-semibold"
+                        className="text-[11px] font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline"
                       >
                         + Tecla
                       </button>
@@ -904,16 +910,16 @@ export function PropertiesPanel({
                 <span>Bloquear posição da imagem</span>
               </label>
               {onStartImageCalibration && (
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
                   {calibratingImageId === img.id ? (
-                    <div className="p-2.5 rounded-lg bg-[#EA580C]/10 border border-[#EA580C]/30 space-y-2">
-                      <p className="text-[11px] font-medium text-[#C2410C] dark:text-[#FB923C]">
-                        Clique em 2 pontos de uma medida conhecida na planta para calibrar a escala.
+                    <div className="space-y-2">
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                        Clique em 2 pontos de uma medida conhecida na planta para ajustar a escala.
                       </p>
                       <button
                         type="button"
                         onClick={onCancelImageCalibration}
-                        className="w-full py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                        className="w-full py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition"
                       >
                         Cancelar calibração
                       </button>
@@ -922,7 +928,7 @@ export function PropertiesPanel({
                     <button
                       type="button"
                       onClick={() => onStartImageCalibration(img.id)}
-                      className="w-full py-2 px-3 rounded-lg bg-[#EA580C]/15 hover:bg-[#EA580C]/25 text-[#C2410C] dark:text-[#FB923C] text-xs font-semibold cursor-pointer transition"
+                      className="w-full py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#EA580C] hover:text-[#C2410C] dark:hover:text-[#FB923C] text-xs font-semibold transition"
                     >
                       Calibrar escala (2 pontos)
                     </button>
