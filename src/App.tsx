@@ -8,6 +8,7 @@ import { LeftSidebar } from './components/layout/LeftSidebar';
 import { RightSidebar } from './components/layout/RightSidebar';
 import { AboutModal } from './components/modals/AboutModal';
 import { ExportModal } from './components/modals/ExportModal';
+import { ProjectsModal } from './components/modals/ProjectsModal';
 import { SettingsModal } from './components/modals/SettingsModal';
 import { DEFAULT_TITLE_BLOCK, EMPTY_PROJECT_STATE, PIXELS_PER_METER } from './constants/editor';
 import { createDefaultExampleProject } from './constants/exampleProject';
@@ -90,6 +91,7 @@ function EditorWorkspace() {
   const [leftHiddenDesktop, setLeftHiddenDesktop] = useState(false);
   const [rightHiddenDesktop, setRightHiddenDesktop] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [includeBomPng, setIncludeBomPng] = useState(true);
@@ -608,8 +610,9 @@ function EditorWorkspace() {
       setCalibration(null);
       return;
     }
-    if (exportOpen || settingsOpen || aboutOpen || contextMenu) {
+    if (exportOpen || projectsOpen || settingsOpen || aboutOpen || contextMenu) {
       setExportOpen(false);
+      setProjectsOpen(false);
       setSettingsOpen(false);
       setAboutOpen(false);
       setContextMenu(null);
@@ -620,7 +623,7 @@ function EditorWorkspace() {
       return;
     }
     setSelectedItems([]);
-  }, [calibration, exportOpen, settingsOpen, aboutOpen, contextMenu, highlightedCircuit]);
+  }, [calibration, exportOpen, projectsOpen, settingsOpen, aboutOpen, contextMenu, highlightedCircuit]);
 
   const handleTriggerImage = useCallback(() => {
     imageInputRef.current?.click();
@@ -708,6 +711,7 @@ function EditorWorkspace() {
         onToggleRight={() =>
           window.innerWidth < 1024 ? setRightOpenMobile((v) => !v) : setRightHiddenDesktop((v) => !v)
         }
+        onOpenProjects={() => setProjectsOpen(true)}
         onOpenExport={() => setExportOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onTriggerImage={handleTriggerImage}
@@ -904,6 +908,19 @@ function EditorWorkspace() {
           setExportOpen(false);
           showToast('Projeto JSON salvo');
         }}
+      />
+
+      <ProjectsModal
+        open={projectsOpen}
+        onClose={() => setProjectsOpen(false)}
+        onProjectActivated={() => {
+          pendingFitRef.current = true;
+          setSelectedItems([]);
+          setHighlightedCircuit(null);
+          setCalibration(null);
+          imageCacheRef.current = {};
+        }}
+        showToast={showToast}
       />
 
       <SettingsModal
