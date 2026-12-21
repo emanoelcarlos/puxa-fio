@@ -80,9 +80,15 @@ function createInitialInteractionState(): CanvasInteractionState {
 }
 
 function EditorWorkspace() {
-  const { doc, commit, undo, redo } = useProject();
+  const { doc, commit, undo, redo, storageError } = useProject();
   const { isDark, setIsDark } = useTheme();
   const { toastMessage, showToast } = useToast();
+
+  useEffect(() => {
+    if (storageError) {
+      showToast(storageError);
+    }
+  }, [storageError, showToast]);
 
   const [tool, setTool] = useState<EditorTool>('select');
   const [selectedItems, setSelectedItems] = useState<SelectionRef[]>([]);

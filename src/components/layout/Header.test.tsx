@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
+import { EMPTY_PROJECT_STATE } from '../../constants/editor';
 import { ProjectProvider } from '../../context/ProjectContext';
 import { Header } from './Header';
 
@@ -10,13 +10,8 @@ describe('Header', () => {
     const user = userEvent.setup();
     const setTool = vi.fn();
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ ...EMPTY_PROJECT_STATE, projectName: 'My Floor Plan' })
-    );
-
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE, projectName: 'My Floor Plan' }}>
         <Header
           tool="select"
           setTool={setTool}

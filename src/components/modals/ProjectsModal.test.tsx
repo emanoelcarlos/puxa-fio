@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
+import { EMPTY_PROJECT_STATE } from '../../constants/editor';
 import { ProjectProvider } from '../../context/ProjectContext';
 import { ProjectsModal } from './ProjectsModal';
 
@@ -12,13 +12,8 @@ describe('ProjectsModal', () => {
     const onProjectActivated = vi.fn();
     const showToast = vi.fn();
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ ...EMPTY_PROJECT_STATE, projectName: 'Apartamento 101' })
-    );
-
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE, projectName: 'Apartamento 101' }}>
         <ProjectsModal
           open={true}
           onClose={onClose}

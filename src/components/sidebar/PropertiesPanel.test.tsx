@@ -1,15 +1,16 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
+import { EMPTY_PROJECT_STATE } from '../../constants/editor';
 import { ProjectProvider } from '../../context/ProjectContext';
 import { normalizeSymbol, normalizeWall } from '../../utils/normalize';
+import { loadProjectLibrary } from '../../utils/projectStorage';
 import { PropertiesPanel } from './PropertiesPanel';
 
 describe('PropertiesPanel', () => {
   it('shows empty state with keyboard shortcuts when nothing is selected', () => {
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE }}>
         <PropertiesPanel
           selectedItems={[]}
           onDeleteSelected={vi.fn()}
@@ -37,13 +38,8 @@ describe('PropertiesPanel', () => {
       command: 'a',
     });
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ ...EMPTY_PROJECT_STATE, symbols: [sym] })
-    );
-
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE, symbols: [sym] }}>
         <PropertiesPanel
           selectedItems={[{ id: 'sw1', kind: 'symbol' }]}
           onDeleteSelected={vi.fn()}
@@ -63,10 +59,8 @@ describe('PropertiesPanel', () => {
   });
 
   it('renders empty state when selectedItems holds a stale ID', () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
-
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE }}>
         <PropertiesPanel
           selectedItems={[{ id: 'missing_id', kind: 'symbol' }]}
           onDeleteSelected={vi.fn()}
@@ -87,19 +81,16 @@ describe('PropertiesPanel', () => {
     const onDeleteSelected = vi.fn();
     const onAlignSelected = vi.fn();
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        ...EMPTY_PROJECT_STATE,
-        symbols: [
-          normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 100, y: 100 }),
-          normalizeSymbol({ id: 's2', type: 'outlet_low', x: 140, y: 100 }),
-        ],
-      })
-    );
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      symbols: [
+        normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 100, y: 100 }),
+        normalizeSymbol({ id: 's2', type: 'outlet_low', x: 140, y: 100 }),
+      ],
+    };
 
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <PropertiesPanel
           selectedItems={[
             { id: 's1', kind: 'symbol' },
@@ -131,10 +122,8 @@ describe('PropertiesPanel', () => {
     const user = userEvent.setup();
     const door = normalizeSymbol({ id: 'd1', type: 'door', x: 100, y: 100, widthMeters: 0.8 });
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE, symbols: [door] }));
-
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE, symbols: [door] }}>
         <PropertiesPanel
           selectedItems={[{ id: 'd1', kind: 'symbol' }]}
           onDeleteSelected={vi.fn()}
@@ -151,17 +140,18 @@ describe('PropertiesPanel', () => {
 
     await user.click(screen.getByRole('button', { name: '90 cm' }));
     expect(input.value).toBe('90');
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').symbols[0].widthMeters).toBe(0.9);
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.symbols[0].widthMeters).toBe(0.9);
+    });
   });
 
   it('edits exact wall length in meters from the PropertiesPanel', async () => {
     const user = userEvent.setup();
     const wall = normalizeWall({ id: 'w1', x1: 0, y1: 0, x2: 120, y2: 0 }); // 2.00 m
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE, walls: [wall] }));
-
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE, walls: [wall] }}>
         <PropertiesPanel
           selectedItems={[{ id: 'w1', kind: 'wall' }]}
           onDeleteSelected={vi.fn()}
@@ -178,7 +168,10 @@ describe('PropertiesPanel', () => {
 
     await user.clear(input);
     await user.type(input, '3.5');
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').walls[0].x2).toBeCloseTo(210, 4);
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.walls[0].x2).toBeCloseTo(210, 4);
+    });
   });
 
   it('starts and cancels 2-point scale calibration for a selected reference image', async () => {
@@ -197,10 +190,10 @@ describe('PropertiesPanel', () => {
       zIndex: 0,
     };
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE, images: [img] }));
+    const doc = { ...EMPTY_PROJECT_STATE, images: [img] };
 
     const { rerender } = render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <PropertiesPanel
           selectedItems={[{ id: 'img1', kind: 'image' }]}
           onDeleteSelected={vi.fn()}
@@ -219,7 +212,7 @@ describe('PropertiesPanel', () => {
     expect(onStartImageCalibration).toHaveBeenCalledWith('img1');
 
     rerender(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <PropertiesPanel
           selectedItems={[{ id: 'img1', kind: 'image' }]}
           onDeleteSelected={vi.fn()}
@@ -241,10 +234,10 @@ describe('PropertiesPanel', () => {
   it('locks and unlocks elements from PropertiesPanel and unlocks all from empty state', async () => {
     const user = userEvent.setup();
     const sym = normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 100, y: 100 });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE, symbols: [sym] }));
+    const doc = { ...EMPTY_PROJECT_STATE, symbols: [sym] };
 
     const { rerender } = render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <PropertiesPanel
           selectedItems={[{ id: 's1', kind: 'symbol' }]}
           onDeleteSelected={vi.fn()}
@@ -257,12 +250,15 @@ describe('PropertiesPanel', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Bloquear elemento' }));
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').symbols[0].locked).toBe(true);
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.symbols[0].locked).toBe(true);
+    });
     expect(screen.getByText(/Elemento bloqueado/)).toBeInTheDocument();
 
     // When nothing is selected, empty state shows locked count + Desbloquear todos
     rerender(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <PropertiesPanel
           selectedItems={[]}
           onDeleteSelected={vi.fn()}
@@ -276,6 +272,9 @@ describe('PropertiesPanel', () => {
 
     expect(screen.getByText('1 elemento bloqueado')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Desbloquear todos' }));
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').symbols[0].locked).toBe(false);
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.symbols[0].locked).toBe(false);
+    });
   });
 });

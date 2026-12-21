@@ -1,8 +1,10 @@
 import type { ProjectDocument, TitleBlockInfo } from '../types/project';
 
 export const PIXELS_PER_METER = 60;
-export const STORAGE_KEY = 'eletrocad_nbr_v3';
-export const PROJECTS_STORAGE_KEY = 'puxafio_projects_v1';
+export const PROJECTS_DB_NAME = 'puxafio_db';
+export const PROJECTS_DB_VERSION = 1;
+export const PROJECTS_META_STORE = 'meta';
+export const PROJECTS_STORE = 'projects';
 export const THEME_KEY = 'puxafio_theme';
 export const MAX_HISTORY_ENTRIES = 50;
 export const UNASSIGNED_ROOM = 'SEM CÔMODO DEFINIDO';

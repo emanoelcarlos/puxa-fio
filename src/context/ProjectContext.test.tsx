@@ -1,7 +1,12 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_PROJECT_STATE, PROJECTS_STORAGE_KEY, STORAGE_KEY } from '../constants/editor';
+import { EMPTY_PROJECT_STATE } from '../constants/editor';
+import {
+  createLibraryFromDoc,
+  loadProjectLibrary,
+  saveProjectLibrary,
+} from '../utils/projectStorage';
 import { ProjectProvider, useProject } from './ProjectContext';
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -15,13 +20,14 @@ describe('ProjectContext', () => {
     );
   });
 
-  it('loads saved project from localStorage and supports commit, undo, and redo', () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ ...EMPTY_PROJECT_STATE, projectName: 'Saved Plan' })
+  it('hydrates saved project from IndexedDB and persists commit, undo, and redo without touching localStorage', async () => {
+    await saveProjectLibrary(
+      createLibraryFromDoc({ ...EMPTY_PROJECT_STATE, projectName: 'Saved Plan' })
     );
 
     const { result } = renderHook(() => useProject(), { wrapper });
+    await waitFor(() => expect(result.current).not.toBeNull());
+
     expect(result.current.doc.projectName).toBe('Saved Plan');
     expect(result.current.canUndo).toBe(false);
     expect(result.current.canRedo).toBe(false);
@@ -32,7 +38,12 @@ describe('ProjectContext', () => {
 
     expect(result.current.doc.projectName).toBe('Renamed Plan');
     expect(result.current.canUndo).toBe(true);
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').projectName).toBe('Renamed Plan');
+
+    await waitFor(async () => {
+      const stored = await loadProjectLibrary();
+      expect(stored.projects[0].doc.projectName).toBe('Renamed Plan');
+    });
+    expect(localStorage.length).toBe(0);
 
     act(() => {
       result.current.undo();
@@ -46,8 +57,10 @@ describe('ProjectContext', () => {
     expect(result.current.doc.projectName).toBe('Renamed Plan');
   });
 
-  it('supports replaceNoHistory and pushSnapshot for live drag interactions', () => {
+  it('supports replaceNoHistory and pushSnapshot for live drag interactions', async () => {
     const { result } = renderHook(() => useProject(), { wrapper });
+    await waitFor(() => expect(result.current).not.toBeNull());
+
     const initial = result.current.doc;
 
     act(() => {
@@ -64,13 +77,14 @@ describe('ProjectContext', () => {
     expect(result.current.doc.projectName).toBe(initial.projectName);
   });
 
-  it('manages multiple local projects (create, duplicate, rename, switch, delete)', () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ ...EMPTY_PROJECT_STATE, projectName: 'Casa Térrea' })
+  it('manages multiple local projects (create, duplicate, rename, switch, delete) in IndexedDB', async () => {
+    await saveProjectLibrary(
+      createLibraryFromDoc({ ...EMPTY_PROJECT_STATE, projectName: 'Casa Térrea' })
     );
 
     const { result } = renderHook(() => useProject(), { wrapper });
+    await waitFor(() => expect(result.current).not.toBeNull());
+
     expect(result.current.projects).toHaveLength(1);
     const firstId = result.current.activeProjectId;
 
@@ -115,7 +129,10 @@ describe('ProjectContext', () => {
     expect(result.current.projects).toHaveLength(2);
     expect(result.current.activeProjectId).not.toBe(firstId);
 
-    const stored = JSON.parse(localStorage.getItem(PROJECTS_STORAGE_KEY) || '{}');
-    expect(stored.projects).toHaveLength(2);
+    await waitFor(async () => {
+      const stored = await loadProjectLibrary();
+      expect(stored.projects).toHaveLength(2);
+    });
+    expect(localStorage.length).toBe(0);
   });
 });

@@ -1,17 +1,17 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
+import { EMPTY_PROJECT_STATE } from '../../constants/editor';
 import { ProjectProvider } from '../../context/ProjectContext';
+import { loadProjectLibrary } from '../../utils/projectStorage';
 import { SettingsModal } from './SettingsModal';
 
 describe('SettingsModal', () => {
   it('toggles layer visibility and restores all layers', async () => {
     const user = userEvent.setup();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
 
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE }}>
         <SettingsModal open onClose={vi.fn()} isDark={false} onToggleTheme={vi.fn()} />
       </ProjectProvider>
     );
@@ -21,7 +21,10 @@ describe('SettingsModal', () => {
 
     await user.click(conduitsToggle);
     expect(conduitsToggle.checked).toBe(false);
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').layerVisibility.conduits).toBe(false);
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.layerVisibility.conduits).toBe(false);
+    });
 
     await user.click(screen.getByRole('button', { name: 'Mostrar todas' }));
     expect(conduitsToggle.checked).toBe(true);
@@ -32,7 +35,7 @@ describe('SettingsModal', () => {
     const onToggleTheme = vi.fn();
 
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE }}>
         <SettingsModal open onClose={vi.fn()} isDark={false} onToggleTheme={onToggleTheme} />
       </ProjectProvider>
     );

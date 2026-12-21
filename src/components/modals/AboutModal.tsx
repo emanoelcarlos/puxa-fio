@@ -65,7 +65,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
               Privacidade
             </dt>
             <dd className="text-[11px] text-slate-500 dark:text-slate-400">
-              Armazenamento 100% local no navegador (<code>localStorage</code>). Nenhum projeto é
+              Armazenamento 100% local no navegador (<code>IndexedDB</code>). Nenhum projeto é
               enviado a servidores externos.
             </dd>
           </div>

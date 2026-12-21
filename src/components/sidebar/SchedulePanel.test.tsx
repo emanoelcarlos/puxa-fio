@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
+import { EMPTY_PROJECT_STATE } from '../../constants/editor';
 import { ProjectProvider } from '../../context/ProjectContext';
 import { normalizeSymbol, normalizeText } from '../../utils/normalize';
 import { SchedulePanel } from './SchedulePanel';
@@ -12,34 +12,31 @@ describe('SchedulePanel', () => {
     const setSelectedItems = vi.fn();
     const showToast = vi.fn();
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        ...EMPTY_PROJECT_STATE,
-        texts: [normalizeText({ id: 't1', x: 50, y: 50, label: 'COZINHA' })],
-        symbols: [
-          normalizeSymbol({
-            id: 'l1',
-            type: 'light_ceiling',
-            x: 50,
-            y: 50,
-            circuit: 'C1',
-            power: 100,
-          }),
-          normalizeSymbol({
-            id: 'o1',
-            type: 'outlet_tue',
-            x: 60,
-            y: 50,
-            circuit: 'C3',
-            power: 1270,
-          }),
-        ],
-      })
-    );
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      texts: [normalizeText({ id: 't1', x: 50, y: 50, label: 'COZINHA' })],
+      symbols: [
+        normalizeSymbol({
+          id: 'l1',
+          type: 'light_ceiling',
+          x: 50,
+          y: 50,
+          circuit: 'C1',
+          power: 100,
+        }),
+        normalizeSymbol({
+          id: 'o1',
+          type: 'outlet_tue',
+          x: 60,
+          y: 50,
+          circuit: 'C3',
+          power: 1270,
+        }),
+      ],
+    };
 
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <SchedulePanel setSelectedItems={setSelectedItems} showToast={showToast} />
       </ProjectProvider>
     );
@@ -58,10 +55,8 @@ describe('SchedulePanel', () => {
   it('shows empty states when the project has no circuits or materials', async () => {
     const user = userEvent.setup();
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
-
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE }}>
         <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
       </ProjectProvider>
     );
@@ -77,18 +72,15 @@ describe('SchedulePanel', () => {
     const user = userEvent.setup();
     const onToggleHighlightCircuit = vi.fn();
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        ...EMPTY_PROJECT_STATE,
-        symbols: [
-          normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 50, y: 50, circuit: 'C1', power: 100 }),
-        ],
-      })
-    );
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      symbols: [
+        normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 50, y: 50, circuit: 'C1', power: 100 }),
+      ],
+    };
 
     const { rerender } = render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <SchedulePanel
           setSelectedItems={vi.fn()}
           highlightedCircuit={null}
@@ -102,7 +94,7 @@ describe('SchedulePanel', () => {
     expect(onToggleHighlightCircuit).toHaveBeenCalledWith('C1');
 
     rerender(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <SchedulePanel
           setSelectedItems={vi.fn()}
           highlightedCircuit="C1"
@@ -119,18 +111,15 @@ describe('SchedulePanel', () => {
   it('toggles circuit voltage between 127V and 220V and updates current and breaker suggestion', async () => {
     const user = userEvent.setup();
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        ...EMPTY_PROJECT_STATE,
-        symbols: [
-          normalizeSymbol({ id: 'sh1', type: 'outlet_tue', x: 50, y: 50, circuit: 'C5', power: 5500 }),
-        ],
-      })
-    );
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      symbols: [
+        normalizeSymbol({ id: 'sh1', type: 'outlet_tue', x: 50, y: 50, circuit: 'C5', power: 5500 }),
+      ],
+    };
 
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
       </ProjectProvider>
     );
@@ -148,26 +137,23 @@ describe('SchedulePanel', () => {
 
   it('displays plain-language NBR 5410 compliance status and actionable missing items per room', async () => {
     const user = userEvent.setup();
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        ...EMPTY_PROJECT_STATE,
-        texts: [
-          normalizeText({ id: 't1', x: 50, y: 50, label: 'BANHEIRO', area: '5,0 m²' }),
-          normalizeText({ id: 't2', x: 300, y: 50, label: 'SALA', area: '12,0 m²' }),
-        ],
-        symbols: [
-          normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 50, y: 50, circuit: 'C1', power: 100 }),
-          normalizeSymbol({ id: 'o1', type: 'outlet_mid', x: 60, y: 50, circuit: 'C3', power: 600 }),
-          normalizeSymbol({ id: 'l2', type: 'light_ceiling', x: 300, y: 50, circuit: 'C1', power: 100 }),
-          normalizeSymbol({ id: 'o2', type: 'outlet_low', x: 310, y: 50, circuit: 'C2', power: 100 }),
-          normalizeSymbol({ id: 'o3', type: 'outlet_low', x: 320, y: 50, circuit: 'C2', power: 100 }),
-        ],
-      })
-    );
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      texts: [
+        normalizeText({ id: 't1', x: 50, y: 50, label: 'BANHEIRO', area: '5,0 m²' }),
+        normalizeText({ id: 't2', x: 300, y: 50, label: 'SALA', area: '12,0 m²' }),
+      ],
+      symbols: [
+        normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 50, y: 50, circuit: 'C1', power: 100 }),
+        normalizeSymbol({ id: 'o1', type: 'outlet_mid', x: 60, y: 50, circuit: 'C3', power: 600 }),
+        normalizeSymbol({ id: 'l2', type: 'light_ceiling', x: 300, y: 50, circuit: 'C1', power: 100 }),
+        normalizeSymbol({ id: 'o2', type: 'outlet_low', x: 310, y: 50, circuit: 'C2', power: 100 }),
+        normalizeSymbol({ id: 'o3', type: 'outlet_low', x: 320, y: 50, circuit: 'C2', power: 100 }),
+      ],
+    };
 
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
       </ProjectProvider>
     );
@@ -203,39 +189,36 @@ describe('SchedulePanel', () => {
       power: 600,
     });
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        ...EMPTY_PROJECT_STATE,
-        activeFloorId: 'f1',
-        floors: [
-          {
-            id: 'f1',
-            name: 'Térreo',
-            images: [],
-            walls: [],
-            symbols: [groundSym],
-            conduits: [],
-            texts: [],
-            groups: [],
-          },
-          {
-            id: 'f2',
-            name: '1º Pavimento',
-            images: [],
-            walls: [],
-            symbols: [upperSym],
-            conduits: [],
-            texts: [],
-            groups: [],
-          },
-        ],
-        symbols: [groundSym],
-      })
-    );
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      activeFloorId: 'f1',
+      floors: [
+        {
+          id: 'f1',
+          name: 'Térreo',
+          images: [],
+          walls: [],
+          symbols: [groundSym],
+          conduits: [],
+          texts: [],
+          groups: [],
+        },
+        {
+          id: 'f2',
+          name: '1º Pavimento',
+          images: [],
+          walls: [],
+          symbols: [upperSym],
+          conduits: [],
+          texts: [],
+          groups: [],
+        },
+      ],
+      symbols: [groundSym],
+    };
 
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
       </ProjectProvider>
     );
@@ -253,10 +236,9 @@ describe('SchedulePanel', () => {
 
   it('opens and closes section info popovers explaining the section data', async () => {
     const user = userEvent.setup();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
 
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE }}>
         <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
       </ProjectProvider>
     );

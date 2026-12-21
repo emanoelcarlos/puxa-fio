@@ -1,12 +1,19 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
-import { ProjectProvider } from '../../context/ProjectContext';
+import { EMPTY_PROJECT_STATE } from '../../constants/editor';
+import { ProjectProvider, useProject } from '../../context/ProjectContext';
 import type { CanvasInteractionState, ViewportState } from '../../types/editor';
-import type { SelectionRef } from '../../types/project';
+import type { ProjectDocument, SelectionRef } from '../../types/project';
 import { normalizeConduit, normalizeSymbol, normalizeText, normalizeWall } from '../../utils/normalize';
+import { loadProjectLibrary } from '../../utils/projectStorage';
 import { EditorCanvas } from './EditorCanvas';
+
+function DocObserver({ onDoc }: { onDoc: (doc: ProjectDocument) => void }) {
+  const { doc } = useProject();
+  onDoc(doc);
+  return null;
+}
 
 function createInteractRef(): { current: CanvasInteractionState } {
   return {
@@ -54,7 +61,6 @@ describe('EditorCanvas marquee selection', () => {
       ],
       texts: [normalizeText({ id: 't1', x: 170, y: 200, label: 'SALA' })],
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
 
     const canvasRef: { current: HTMLCanvasElement | null } = { current: null };
     const viewRef: { current: ViewportState } = { current: { scale: 1, offsetX: 0, offsetY: 0 } };
@@ -63,7 +69,7 @@ describe('EditorCanvas marquee selection', () => {
     const draw = vi.fn();
 
     const { container, rerender } = render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <EditorCanvas
           canvasRef={canvasRef}
           viewRef={viewRef}
@@ -140,7 +146,7 @@ describe('EditorCanvas marquee selection', () => {
 
     // Shift+drag adds s3 to existing selection
     rerender(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <EditorCanvas
           canvasRef={canvasRef}
           viewRef={viewRef}
@@ -185,15 +191,16 @@ describe('EditorCanvas marquee selection', () => {
         normalizeSymbol({ id: 's_free', type: 'outlet_low', x: 210, y: 150, locked: false }),
       ],
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
 
     const canvasRef: { current: HTMLCanvasElement | null } = { current: null };
     const viewRef: { current: ViewportState } = { current: { scale: 1, offsetX: 0, offsetY: 0 } };
     const interactRef = createInteractRef();
     const setSelectedItems = vi.fn();
+    let latestDoc: ProjectDocument = doc;
 
     const { container } = render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
+        <DocObserver onDoc={(d) => { latestDoc = d; }} />
         <EditorCanvas
           canvasRef={canvasRef}
           viewRef={viewRef}
@@ -256,22 +263,20 @@ describe('EditorCanvas marquee selection', () => {
     dispatchPointer('pointermove', { clientX: 250, clientY: 250, pointerId: 2 });
     dispatchPointer('pointerup', { clientX: 250, clientY: 250, button: 0, pointerId: 2 });
 
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    const savedLocked = stored.symbols.find((s: { id: string }) => s.id === 's_locked');
-    expect(savedLocked.x).toBe(150);
-    expect(savedLocked.y).toBe(150);
+    const savedLocked = latestDoc.symbols.find((s) => s.id === 's_locked');
+    expect(savedLocked?.x).toBe(150);
+    expect(savedLocked?.y).toBe(150);
   });
 
   it('toggles layer visibility live via the bottom Layers popover and adapts cursor by tool', async () => {
     const user = userEvent.setup();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
 
     const canvasRef: { current: HTMLCanvasElement | null } = { current: null };
     const viewRef: { current: ViewportState } = { current: { scale: 1, offsetX: 0, offsetY: 0 } };
     const interactRef = createInteractRef();
 
     const { container, rerender } = render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE }}>
         <EditorCanvas
           canvasRef={canvasRef}
           viewRef={viewRef}
@@ -305,14 +310,20 @@ describe('EditorCanvas marquee selection', () => {
     // Open live Layers popover and hide lighting
     await user.click(screen.getByRole('button', { name: 'Camadas visíveis' }));
     await user.click(screen.getByRole('button', { name: 'Iluminação' }));
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').layerVisibility.lighting).toBe(false);
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.layerVisibility.lighting).toBe(false);
+    });
 
     await user.click(screen.getByRole('button', { name: 'Mostrar todas' }));
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').layerVisibility.lighting).toBe(true);
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.layerVisibility.lighting).toBe(true);
+    });
 
     // Switch tool to wall -> crosshair cursor
     rerender(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE }}>
         <EditorCanvas
           canvasRef={canvasRef}
           viewRef={viewRef}
@@ -342,13 +353,12 @@ describe('EditorCanvas marquee selection', () => {
     expect(canvas.className).toContain('cursor-crosshair');
   });
 
-  it('moves elements when dragging them with the Move (pan) tool and pans the canvas only on empty background', () => {
+  it('moves elements when dragging them with the Move (pan) tool and pans the canvas only on empty background', async () => {
     const doc = {
       ...EMPTY_PROJECT_STATE,
       snapEnabled: false,
       symbols: [normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 150, y: 150 })],
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
 
     const canvasRef: { current: HTMLCanvasElement | null } = { current: null };
     const viewRef: { current: ViewportState } = { current: { scale: 1, offsetX: 0, offsetY: 0 } };
@@ -356,7 +366,7 @@ describe('EditorCanvas marquee selection', () => {
     interactRef.current.tool = 'pan';
 
     const { container } = render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={doc}>
         <EditorCanvas
           canvasRef={canvasRef}
           viewRef={viewRef}
@@ -417,9 +427,11 @@ describe('EditorCanvas marquee selection', () => {
     dispatchPointer('pointermove', { clientX: 210, clientY: 190, pointerId: 1 });
     dispatchPointer('pointerup', { clientX: 210, clientY: 190, button: 0, pointerId: 1 });
 
-    const storedAfterMove = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    expect(storedAfterMove.symbols[0].x).toBe(210);
-    expect(storedAfterMove.symbols[0].y).toBe(190);
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.symbols[0].x).toBe(210);
+      expect(lib.projects[0].doc.symbols[0].y).toBe(190);
+    });
     expect(viewRef.current.offsetX).toBe(0);
     expect(viewRef.current.offsetY).toBe(0);
 
@@ -436,10 +448,9 @@ describe('EditorCanvas marquee selection', () => {
   it('displays an active circuit highlight chip on the canvas and clears it on click', async () => {
     const user = userEvent.setup();
     const onClearHighlightedCircuit = vi.fn();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
 
     render(
-      <ProjectProvider>
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE }}>
         <EditorCanvas
           canvasRef={{ current: null }}
           viewRef={{ current: { scale: 1, offsetX: 0, offsetY: 0 } }}
