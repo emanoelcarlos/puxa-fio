@@ -40,6 +40,7 @@ import {
 import { uid } from '../../utils/id';
 import { normalizeConduit, normalizeText, normalizeWall } from '../../utils/normalize';
 import { FitScreenIcon } from '../common/Icons';
+import { FloorTabsBar } from './FloorTabsBar';
 
 const TOOL_HINTS: Record<EditorTool, string> = {
   ruler: 'Régua: clique e arraste para medir distância em metros',
@@ -87,6 +88,8 @@ interface EditorCanvasProps {
   calibration: ImageCalibrationState | null;
   onUpdateCalibration: (next: ImageCalibrationState | null) => void;
   onApplyCalibration: (realMeters: number) => void;
+  onFloorChanged?: () => void;
+  showToast?: (msg: string) => void;
 }
 
 export function EditorCanvas({
@@ -112,6 +115,8 @@ export function EditorCanvas({
   calibration,
   onUpdateCalibration,
   onApplyCalibration,
+  onFloorChanged,
+  showToast,
 }: EditorCanvasProps) {
   const { doc, commit, replaceNoHistory, pushSnapshot } = useProject();
   const [cursorCoords, setCursorCoords] = useState('0.00m , 0.00m');
@@ -773,8 +778,9 @@ export function EditorCanvas({
   };
 
   return (
-    <main className="flex-1 relative bg-slate-50 dark:bg-slate-950 overflow-hidden select-none">
-      <canvas
+    <main className="flex-1 flex flex-col bg-slate-50 dark:bg-slate-950 overflow-hidden select-none min-w-0">
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+        <canvas
         ref={canvasRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -935,6 +941,9 @@ export function EditorCanvas({
           Grade: {doc.snapEnabled ? 'ON' : 'OFF'}
         </button>
       </div>
+      </div>
+
+      <FloorTabsBar onFloorChanged={onFloorChanged} showToast={showToast} />
     </main>
   );
 }

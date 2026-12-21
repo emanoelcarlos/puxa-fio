@@ -3,12 +3,14 @@ import type {
   ConduitItem,
   ConduitStyle,
   ProjectDocument,
+  ProjectFloor,
   ReferenceImageItem,
   RoomTextItem,
   SwitchSectionType,
   SymbolItem,
   WallItem,
 } from '../types/project';
+import { DEFAULT_FLOOR_ID, DEFAULT_FLOOR_NAME } from './floors';
 import { uid } from './id';
 
 const OUTLET_TYPES = new Set([
@@ -210,6 +212,19 @@ export function normalizeImage(raw: Partial<ReferenceImageItem>): ReferenceImage
   };
 }
 
+export function normalizeFloor(raw: Partial<ProjectFloor>, fallbackName = DEFAULT_FLOOR_NAME): ProjectFloor {
+  return {
+    id: raw.id || uid('floor'),
+    name: String(raw.name || fallbackName).trim() || fallbackName,
+    images: (raw.images || []).map(normalizeImage),
+    walls: (raw.walls || []).map(normalizeWall),
+    symbols: (raw.symbols || []).map(normalizeSymbol),
+    conduits: (raw.conduits || []).map(normalizeConduit),
+    texts: (raw.texts || []).map(normalizeText),
+    groups: raw.groups || [],
+  };
+}
+
 export function normalizeProjectDocument(raw: Partial<ProjectDocument>): ProjectDocument {
   const defaultVoltage = raw.defaultVoltage === 220 ? 220 : 127;
   const circuitVoltages: Record<string, 127 | 220> = {};
@@ -218,6 +233,83 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       if (v === 127 || v === 220) circuitVoltages[k] = v;
     }
   }
+
+  const topImages = (raw.images || []).map(normalizeImage);
+  const topWalls = (raw.walls || []).map(normalizeWall);
+  const topSymbols = (raw.symbols || []).map(normalizeSymbol);
+  const topConduits = (raw.conduits || []).map(normalizeConduit);
+  const topTexts = (raw.texts || []).map(normalizeText);
+  const topGroups = raw.groups || [];
+
+  let floors: ProjectFloor[];
+  let activeFloorId: string;
+
+  if (Array.isArray(raw.floors) && raw.floors.length > 0) {
+    floors = raw.floors.map((f, idx) =>
+      normalizeFloor(f, idx === 0 ? DEFAULT_FLOOR_NAME : `${idx}º Pavimento`)
+    );
+    activeFloorId =
+      raw.activeFloorId && floors.some((f) => f.id === raw.activeFloorId)
+        ? raw.activeFloorId
+        : floors[0].id;
+
+    // Prefer top-level arrays if the raw input had them populated (backwards-compatible with partial mutations)
+    const activeFloor = floors.find((f) => f.id === activeFloorId) || floors[0];
+    const hasExplicitTopLevel =
+      raw.images !== undefined ||
+      raw.walls !== undefined ||
+      raw.symbols !== undefined ||
+      raw.conduits !== undefined ||
+      raw.texts !== undefined ||
+      raw.groups !== undefined;
+
+    if (hasExplicitTopLevel) {
+      activeFloor.images = raw.images !== undefined ? topImages : activeFloor.images;
+      activeFloor.walls = raw.walls !== undefined ? topWalls : activeFloor.walls;
+      activeFloor.symbols = raw.symbols !== undefined ? topSymbols : activeFloor.symbols;
+      activeFloor.conduits = raw.conduits !== undefined ? topConduits : activeFloor.conduits;
+      activeFloor.texts = raw.texts !== undefined ? topTexts : activeFloor.texts;
+      activeFloor.groups = raw.groups !== undefined ? topGroups : activeFloor.groups;
+    }
+
+    return {
+      ...EMPTY_PROJECT_STATE,
+      ...raw,
+      projectName: raw.projectName || EMPTY_PROJECT_STATE.projectName,
+      defaultVoltage,
+      circuitVoltages,
+      layerVisibility: {
+        ...DEFAULT_LAYER_VISIBILITY,
+        ...(raw.layerVisibility || {}),
+      },
+      titleBlock: {
+        ...DEFAULT_TITLE_BLOCK,
+        ...(raw.titleBlock || {}),
+      },
+      activeFloorId,
+      floors,
+      images: activeFloor.images,
+      walls: activeFloor.walls,
+      symbols: activeFloor.symbols,
+      conduits: activeFloor.conduits,
+      texts: activeFloor.texts,
+      groups: activeFloor.groups,
+    };
+  }
+
+  activeFloorId = raw.activeFloorId || DEFAULT_FLOOR_ID;
+  floors = [
+    {
+      id: activeFloorId,
+      name: DEFAULT_FLOOR_NAME,
+      images: topImages,
+      walls: topWalls,
+      symbols: topSymbols,
+      conduits: topConduits,
+      texts: topTexts,
+      groups: topGroups,
+    },
+  ];
 
   return {
     ...EMPTY_PROJECT_STATE,
@@ -233,11 +325,13 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       ...DEFAULT_TITLE_BLOCK,
       ...(raw.titleBlock || {}),
     },
-    images: (raw.images || []).map(normalizeImage),
-    walls: (raw.walls || []).map(normalizeWall),
-    symbols: (raw.symbols || []).map(normalizeSymbol),
-    conduits: (raw.conduits || []).map(normalizeConduit),
-    texts: (raw.texts || []).map(normalizeText),
-    groups: raw.groups || [],
+    activeFloorId,
+    floors,
+    images: topImages,
+    walls: topWalls,
+    symbols: topSymbols,
+    conduits: topConduits,
+    texts: topTexts,
+    groups: topGroups,
   };
 }

@@ -2,7 +2,13 @@ import { useMemo, useState } from 'react';
 import { UNASSIGNED_ROOM } from '../../constants/editor';
 import { useProject } from '../../context/ProjectContext';
 import type { SelectionRef } from '../../types/project';
-import { computeScheduleAndBom, getBomItemLabel, getSymbolRoomName } from '../../utils/schedule';
+import { getActiveFloorId, getProjectFloors } from '../../utils/floors';
+import {
+  computeScheduleAndBom,
+  getBomItemLabel,
+  getSymbolRoomName,
+  type ScheduleScope,
+} from '../../utils/schedule';
 
 interface DragPayload {
   label: string;
@@ -24,8 +30,17 @@ export function SchedulePanel({
 }: SchedulePanelProps) {
   const { doc, commit } = useProject();
   const [dragPayload, setDragPayload] = useState<DragPayload | null>(null);
+  const [scope, setScope] = useState<ScheduleScope>('active');
 
-  const schedule = useMemo(() => computeScheduleAndBom(doc), [doc]);
+  const floors = useMemo(() => getProjectFloors(doc), [doc]);
+  const activeFloorId = getActiveFloorId(doc);
+  const activeFloorName = floors.find((f) => f.id === activeFloorId)?.name || 'Térreo';
+  const effectiveScope: ScheduleScope = floors.length > 1 ? scope : 'active';
+
+  const schedule = useMemo(
+    () => computeScheduleAndBom(doc, effectiveScope),
+    [doc, effectiveScope]
+  );
 
   const circuitKeys = Object.keys(schedule.circuits).sort();
   const overloadedCircuits = circuitKeys.filter((k) => Boolean(schedule.circuits[k].overloadWarning));
@@ -61,6 +76,37 @@ export function SchedulePanel({
 
   return (
     <div className="space-y-4">
+      {floors.length > 1 && (
+        <div
+          role="group"
+          aria-label="Escopo do quadro de cargas"
+          className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700"
+        >
+          <button
+            type="button"
+            onClick={() => setScope('active')}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold truncate cursor-pointer transition ${
+              effectiveScope === 'active'
+                ? 'bg-white dark:bg-slate-900 shadow-sm text-[#C2410C] dark:text-[#FB923C]'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            {activeFloorName}
+          </button>
+          <button
+            type="button"
+            onClick={() => setScope('all')}
+            className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold truncate cursor-pointer transition ${
+              effectiveScope === 'all'
+                ? 'bg-white dark:bg-slate-900 shadow-sm text-[#C2410C] dark:text-[#FB923C]'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            Imóvel inteiro ({floors.length} pav.)
+          </button>
+        </div>
+      )}
+
       <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-bold">Resumo Elétrico</h2>
@@ -348,8 +394,11 @@ export function SchedulePanel({
                 return (
                   <li
                     key={room}
-                    onDragOver={(e) => e.preventDefault()}
+                    onDragOver={(e) => {
+                      if (effectiveScope === 'active') e.preventDefault();
+                    }}
                     onDrop={(e) => {
+                      if (effectiveScope !== 'active') return;
                       e.preventDefault();
                       handleRoomDrop(room);
                     }}
@@ -357,7 +406,9 @@ export function SchedulePanel({
                   >
                     <div className="text-[11px] font-bold uppercase tracking-wider text-[#C2410C] dark:text-[#FB923C] px-1 flex justify-between">
                       <span>{room}</span>
-                      <span className="text-[10px] font-normal text-slate-400">solte aqui</span>
+                      {effectiveScope === 'active' && (
+                        <span className="text-[10px] font-normal text-slate-400">solte aqui</span>
+                      )}
                     </div>
                     {roomItems.length === 0 ? (
                       <p className="px-2 py-1.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -368,9 +419,13 @@ export function SchedulePanel({
                         {roomItems.map(([name, qty]) => (
                           <li
                             key={name}
-                            draggable
-                            onDragStart={() => setDragPayload({ label: name, fromRoom: room })}
+                            draggable={effectiveScope === 'active'}
+                            onDragStart={() =>
+                              effectiveScope === 'active' &&
+                              setDragPayload({ label: name, fromRoom: room })
+                            }
                             onClick={() => {
+                              if (effectiveScope !== 'active') return;
                               const matched: SelectionRef[] = doc.symbols
                                 .filter((s) => getBomItemLabel(s) === name && getSymbolRoomName(s, doc.texts) === room)
                                 .map((s) => ({ id: s.id, kind: 'symbol' }));
@@ -379,7 +434,9 @@ export function SchedulePanel({
                             }}
                             className="flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-[#EA580C]/10 cursor-pointer transition"
                           >
-                            <span className="text-slate-400 text-[11px] cursor-grab">⋮⋮</span>
+                            {effectiveScope === 'active' && (
+                              <span className="text-slate-400 text-[11px] cursor-grab">⋮⋮</span>
+                            )}
                             <span className="flex-1 leading-snug">{name}</span>
                             <span className="font-mono font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C]">
                               {qty}x

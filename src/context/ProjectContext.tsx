@@ -2,6 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useReducer, type Rea
 import { EMPTY_PROJECT_STATE, MAX_HISTORY_ENTRIES } from '../constants/editor';
 import type { ProjectDocument } from '../types/project';
 import {
+  addProjectFloor,
+  deleteProjectFloor,
+  renameProjectFloor,
+  switchProjectFloor,
+  syncActiveFloor,
+} from '../utils/floors';
+import {
   createProjectRecord,
   loadProjectLibrary,
   saveProjectLibrary,
@@ -46,6 +53,10 @@ interface ProjectContextValue {
   duplicateProject: (id: string) => string | null;
   renameProject: (id: string, name: string) => void;
   deleteProject: (id: string) => boolean;
+  switchFloor: (floorId: string) => void;
+  addFloor: (name?: string, options?: { copyWalls?: boolean }) => void;
+  renameFloor: (floorId: string, name: string) => void;
+  deleteFloor: (floorId: string) => void;
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
@@ -87,7 +98,7 @@ function createInitialState(): WorkspaceState {
 function projectReducer(state: WorkspaceState, action: ProjectAction): WorkspaceState {
   switch (action.type) {
     case 'COMMIT': {
-      const nextDoc = applyUpdater(state.doc, action.updater);
+      const nextDoc = syncActiveFloor(applyUpdater(state.doc, action.updater));
       const past = [...state.past, state.doc].slice(-MAX_HISTORY_ENTRIES);
       return {
         ...state,
@@ -98,7 +109,7 @@ function projectReducer(state: WorkspaceState, action: ProjectAction): Workspace
       };
     }
     case 'REPLACE_NO_HISTORY': {
-      const nextDoc = applyUpdater(state.doc, action.updater);
+      const nextDoc = syncActiveFloor(applyUpdater(state.doc, action.updater));
       return {
         ...state,
         doc: nextDoc,
@@ -274,6 +285,22 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     [state.projects]
   );
 
+  const switchFloor = useCallback((floorId: string) => {
+    dispatch({ type: 'REPLACE_NO_HISTORY', updater: (d) => switchProjectFloor(d, floorId) });
+  }, []);
+
+  const addFloor = useCallback((name?: string, options?: { copyWalls?: boolean }) => {
+    dispatch({ type: 'COMMIT', updater: (d) => addProjectFloor(d, name, options) });
+  }, []);
+
+  const renameFloor = useCallback((floorId: string, name: string) => {
+    dispatch({ type: 'COMMIT', updater: (d) => renameProjectFloor(d, floorId, name) });
+  }, []);
+
+  const deleteFloor = useCallback((floorId: string) => {
+    dispatch({ type: 'COMMIT', updater: (d) => deleteProjectFloor(d, floorId) });
+  }, []);
+
   return (
     <ProjectContext.Provider
       value={{
@@ -292,6 +319,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         duplicateProject,
         renameProject,
         deleteProject,
+        switchFloor,
+        addFloor,
+        renameFloor,
+        deleteFloor,
       }}
     >
       {children}

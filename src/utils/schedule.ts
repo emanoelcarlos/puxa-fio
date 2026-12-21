@@ -7,6 +7,7 @@ import type {
   RoomNbrCompliance,
 } from '../types/editor';
 import type { CircuitVoltage, ProjectDocument, RoomTextItem, SymbolItem } from '../types/project';
+import { getProjectFloors } from './floors';
 import { getQuadraticBezierLength } from './geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol, isOutletSymbol } from './normalize';
 
@@ -159,7 +160,12 @@ export function computeCircuitSizing(
   return { currentAmps, suggestedBreakerAmps, suggestedGauge, overloadWarning };
 }
 
-export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
+export type ScheduleScope = 'active' | 'all';
+
+export function computeScheduleAndBom(
+  doc: ProjectDocument,
+  scope: ScheduleScope = 'active'
+): ProjectSchedule {
   let totalVA = 0;
   let lights = 0;
   let outlets = 0;
@@ -167,51 +173,73 @@ export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
   const bom: Record<string, number> = {};
   const bomByRoomMap: Record<string, Record<string, number>> = {};
 
-  for (const t of doc.texts) {
-    const roomName = String(t.label || 'AMBIENTE').trim().toUpperCase();
-    if (roomName && !bomByRoomMap[roomName]) {
-      bomByRoomMap[roomName] = {};
-    }
-  }
+  const floors = getProjectFloors(doc);
+  const isConsolidatedMultiFloor = scope === 'all' && floors.length > 1;
+  const sourceSlices = isConsolidatedMultiFloor
+    ? floors.map((f) => ({
+        prefix: `${f.name.trim().toUpperCase()} — `,
+        symbols: f.symbols,
+        conduits: f.conduits,
+        texts: f.texts,
+      }))
+    : [
+        {
+          prefix: '',
+          symbols: doc.symbols,
+          conduits: doc.conduits,
+          texts: doc.texts,
+        },
+      ];
 
   const roomLoadTotals: Record<string, { lightingVA: number; tugCount: number }> = {};
 
-  for (const s of doc.symbols) {
-    const meta = SYMBOL_CATALOG[s.type];
-    if (!meta) continue;
-
-    const roomName = getSymbolRoomName(s, doc.texts);
-    const bomLabel = getBomItemLabel(s);
-    if (bomLabel) {
-      bom[bomLabel] = (bom[bomLabel] || 0) + 1;
-      if (!bomByRoomMap[roomName]) bomByRoomMap[roomName] = {};
-      bomByRoomMap[roomName][bomLabel] = (bomByRoomMap[roomName][bomLabel] || 0) + 1;
-    }
-
-    const power = Number(s.power) || 0;
-    totalVA += power;
-    const isLight = s.type.startsWith('light_');
-    const isTug =
-      (isOutletSymbol(s.type) && s.type !== 'outlet_tue') || s.type === 'switch_outlet';
-
-    if (!roomLoadTotals[roomName]) {
-      roomLoadTotals[roomName] = { lightingVA: 0, tugCount: 0 };
-    }
-    if (isLight) {
-      lights++;
-      roomLoadTotals[roomName].lightingVA += power;
-    }
-    if (isTug) {
-      roomLoadTotals[roomName].tugCount += 1;
-    }
-    if (isOutletSymbol(s.type) || s.type === 'switch_outlet' || s.type === 'ac_point') outlets++;
-    if (power > 0 && s.circuit) {
-      if (!rawCircuits[s.circuit]) {
-        rawCircuits[s.circuit] = { points: 0, va: 0, hasNonLighting: false };
+  for (const slice of sourceSlices) {
+    for (const t of slice.texts) {
+      const baseRoom = String(t.label || 'AMBIENTE').trim().toUpperCase();
+      const roomName = baseRoom ? `${slice.prefix}${baseRoom}` : '';
+      if (roomName && !bomByRoomMap[roomName]) {
+        bomByRoomMap[roomName] = {};
       }
-      rawCircuits[s.circuit].points += 1;
-      rawCircuits[s.circuit].va += power;
-      if (!isLight) rawCircuits[s.circuit].hasNonLighting = true;
+    }
+
+    for (const s of slice.symbols) {
+      const meta = SYMBOL_CATALOG[s.type];
+      if (!meta) continue;
+
+      const baseRoom = getSymbolRoomName(s, slice.texts);
+      const roomName = `${slice.prefix}${baseRoom}`;
+      const bomLabel = getBomItemLabel(s);
+      if (bomLabel) {
+        bom[bomLabel] = (bom[bomLabel] || 0) + 1;
+        if (!bomByRoomMap[roomName]) bomByRoomMap[roomName] = {};
+        bomByRoomMap[roomName][bomLabel] = (bomByRoomMap[roomName][bomLabel] || 0) + 1;
+      }
+
+      const power = Number(s.power) || 0;
+      totalVA += power;
+      const isLight = s.type.startsWith('light_');
+      const isTug =
+        (isOutletSymbol(s.type) && s.type !== 'outlet_tue') || s.type === 'switch_outlet';
+
+      if (!roomLoadTotals[roomName]) {
+        roomLoadTotals[roomName] = { lightingVA: 0, tugCount: 0 };
+      }
+      if (isLight) {
+        lights++;
+        roomLoadTotals[roomName].lightingVA += power;
+      }
+      if (isTug) {
+        roomLoadTotals[roomName].tugCount += 1;
+      }
+      if (isOutletSymbol(s.type) || s.type === 'switch_outlet' || s.type === 'ac_point') outlets++;
+      if (power > 0 && s.circuit) {
+        if (!rawCircuits[s.circuit]) {
+          rawCircuits[s.circuit] = { points: 0, va: 0, hasNonLighting: false };
+        }
+        rawCircuits[s.circuit].points += 1;
+        rawCircuits[s.circuit].va += power;
+        if (!isLight) rawCircuits[s.circuit].hasNonLighting = true;
+      }
     }
   }
 
@@ -234,35 +262,37 @@ export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
   let conduitMeters = 0;
   const cableMap: Record<string, CableSummaryEntry> = {};
 
-  for (const c of doc.conduits) {
-    const lenM =
-      getQuadraticBezierLength(c.x1, c.y1, c.cx, c.cy, c.x2, c.y2) / PIXELS_PER_METER;
-    conduitMeters += lenM;
+  for (const slice of sourceSlices) {
+    for (const c of slice.conduits) {
+      const lenM =
+        getQuadraticBezierLength(c.x1, c.y1, c.cx, c.cy, c.x2, c.y2) / PIXELS_PER_METER;
+      conduitMeters += lenM;
 
-    const phase = Math.max(0, Number(c.wires?.phase) || 0);
-    const neutral = Math.max(0, Number(c.wires?.neutral) || 0);
-    const ground = Math.max(0, Number(c.wires?.ground) || 0);
-    const returnW = Math.max(0, Number(c.wires?.returnW) || 0);
-    const totalWires = phase + neutral + ground + returnW;
-    if (totalWires === 0) continue;
+      const phase = Math.max(0, Number(c.wires?.phase) || 0);
+      const neutral = Math.max(0, Number(c.wires?.neutral) || 0);
+      const ground = Math.max(0, Number(c.wires?.ground) || 0);
+      const returnW = Math.max(0, Number(c.wires?.returnW) || 0);
+      const totalWires = phase + neutral + ground + returnW;
+      if (totalWires === 0) continue;
 
-    const gauge = (String(c.gauge || '2,5mm²').trim() || '2,5mm²').replace('.', ',');
-    if (!cableMap[gauge]) {
-      cableMap[gauge] = {
-        gauge,
-        phaseMeters: 0,
-        neutralMeters: 0,
-        groundMeters: 0,
-        returnMeters: 0,
-        totalMeters: 0,
-      };
+      const gauge = (String(c.gauge || '2,5mm²').trim() || '2,5mm²').replace('.', ',');
+      if (!cableMap[gauge]) {
+        cableMap[gauge] = {
+          gauge,
+          phaseMeters: 0,
+          neutralMeters: 0,
+          groundMeters: 0,
+          returnMeters: 0,
+          totalMeters: 0,
+        };
+      }
+      const entry = cableMap[gauge];
+      entry.phaseMeters += lenM * phase;
+      entry.neutralMeters += lenM * neutral;
+      entry.groundMeters += lenM * ground;
+      entry.returnMeters += lenM * returnW;
+      entry.totalMeters += lenM * totalWires;
     }
-    const entry = cableMap[gauge];
-    entry.phaseMeters += lenM * phase;
-    entry.neutralMeters += lenM * neutral;
-    entry.groundMeters += lenM * ground;
-    entry.returnMeters += lenM * returnW;
-    entry.totalMeters += lenM * totalWires;
   }
 
   const parseGaugeNum = (g: string) => parseFloat(g.replace(',', '.')) || 999;
@@ -272,27 +302,30 @@ export function computeScheduleAndBom(doc: ProjectDocument): ProjectSchedule {
 
   const seenRooms = new Set<string>();
   const roomCompliance: RoomNbrCompliance[] = [];
-  for (const t of doc.texts) {
-    const roomName = String(t.label || 'AMBIENTE').trim().toUpperCase();
-    const areaM2 = parseRoomAreaM2(t.area);
-    if (!roomName || areaM2 === null || seenRooms.has(roomName)) continue;
-    seenRooms.add(roomName);
+  for (const slice of sourceSlices) {
+    for (const t of slice.texts) {
+      const baseRoom = String(t.label || 'AMBIENTE').trim().toUpperCase();
+      const roomName = baseRoom ? `${slice.prefix}${baseRoom}` : '';
+      const areaM2 = parseRoomAreaM2(t.area);
+      if (!roomName || areaM2 === null || seenRooms.has(roomName)) continue;
+      seenRooms.add(roomName);
 
-    const { requiredLightingVA, requiredTugCount } = computeRoomNbrMinimums(roomName, areaM2);
-    const installed = roomLoadTotals[roomName] || { lightingVA: 0, tugCount: 0 };
-    const lightingOk = installed.lightingVA >= requiredLightingVA;
-    const tugOk = installed.tugCount >= requiredTugCount;
-    roomCompliance.push({
-      room: roomName,
-      areaM2,
-      installedLightingVA: installed.lightingVA,
-      requiredLightingVA,
-      installedTugCount: installed.tugCount,
-      requiredTugCount,
-      lightingOk,
-      tugOk,
-      isCompliant: lightingOk && tugOk,
-    });
+      const { requiredLightingVA, requiredTugCount } = computeRoomNbrMinimums(baseRoom, areaM2);
+      const installed = roomLoadTotals[roomName] || { lightingVA: 0, tugCount: 0 };
+      const lightingOk = installed.lightingVA >= requiredLightingVA;
+      const tugOk = installed.tugCount >= requiredTugCount;
+      roomCompliance.push({
+        room: roomName,
+        areaM2,
+        installedLightingVA: installed.lightingVA,
+        requiredLightingVA,
+        installedTugCount: installed.tugCount,
+        requiredTugCount,
+        lightingOk,
+        tugOk,
+        isCompliant: lightingOk && tugOk,
+      });
+    }
   }
 
   return {

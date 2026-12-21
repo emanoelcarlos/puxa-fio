@@ -144,6 +144,17 @@ export interface ElementGroup {
   members: SelectionRef[];
 }
 
+export interface ProjectFloor {
+  id: string;
+  name: string;
+  images: ReferenceImageItem[];
+  walls: WallItem[];
+  symbols: SymbolItem[];
+  conduits: ConduitItem[];
+  texts: RoomTextItem[];
+  groups: ElementGroup[];
+}
+
 export interface ProjectDocument {
   projectName: string;
   gridStepMeters: number;
@@ -155,6 +166,8 @@ export interface ProjectDocument {
   circuitVoltages: Record<string, CircuitVoltage>;
   layerVisibility: LayerVisibility;
   titleBlock?: TitleBlockInfo;
+  activeFloorId?: string;
+  floors?: ProjectFloor[];
   images: ReferenceImageItem[];
   walls: WallItem[];
   symbols: SymbolItem[];

@@ -170,4 +170,71 @@ describe('SchedulePanel', () => {
     expect(screen.getByText('Luz: 100/100 VA')).toBeInTheDocument();
     expect(screen.getByText('TUGs: 1/1')).toBeInTheDocument();
   });
+
+  it('toggles between active floor and whole-building consolidated schedule when multiple floors exist', async () => {
+    const user = userEvent.setup();
+    const groundSym = normalizeSymbol({
+      id: 'l_g',
+      type: 'light_ceiling',
+      x: 50,
+      y: 50,
+      circuit: 'C1',
+      power: 100,
+    });
+    const upperSym = normalizeSymbol({
+      id: 'o_u',
+      type: 'outlet_low',
+      x: 80,
+      y: 80,
+      circuit: 'C2',
+      power: 600,
+    });
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...EMPTY_PROJECT_STATE,
+        activeFloorId: 'f1',
+        floors: [
+          {
+            id: 'f1',
+            name: 'Térreo',
+            images: [],
+            walls: [],
+            symbols: [groundSym],
+            conduits: [],
+            texts: [],
+            groups: [],
+          },
+          {
+            id: 'f2',
+            name: '1º Pavimento',
+            images: [],
+            walls: [],
+            symbols: [upperSym],
+            conduits: [],
+            texts: [],
+            groups: [],
+          },
+        ],
+        symbols: [groundSym],
+      })
+    );
+
+    render(
+      <ProjectProvider>
+        <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
+      </ProjectProvider>
+    );
+
+    // Initially active floor (Térreo) -> 100 VA
+    expect(screen.getAllByText('100 VA').length).toBeGreaterThan(0);
+    expect(screen.queryByText('C2')).not.toBeInTheDocument();
+
+    // Switch to consolidated whole building -> 700 VA (C1 + C2)
+    await user.click(screen.getByRole('button', { name: 'Imóvel inteiro (2 pav.)' }));
+    expect(screen.getByText('700 VA')).toBeInTheDocument();
+    expect(screen.getByText('C1')).toBeInTheDocument();
+    expect(screen.getByText('C2')).toBeInTheDocument();
+  });
 });

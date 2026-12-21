@@ -777,6 +777,13 @@ function EditorWorkspace() {
           calibration={calibration}
           onUpdateCalibration={setCalibration}
           onApplyCalibration={applyImageCalibration}
+          onFloorChanged={() => {
+            pendingFitRef.current = true;
+            setSelectedItems([]);
+            setHighlightedCircuit(null);
+            setCalibration(null);
+          }}
+          showToast={showToast}
         />
 
         <RightSidebar

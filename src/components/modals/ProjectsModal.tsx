@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createDefaultExampleProject } from '../../constants/exampleProject';
 import { useProject } from '../../context/ProjectContext';
+import { getProjectFloors } from '../../utils/floors';
 import { formatProjectTimestamp } from '../../utils/projectStorage';
 import { Modal } from '../common/Modal';
 
@@ -107,8 +108,9 @@ export function ProjectsModal({
           {projects.map((project) => {
             const isActive = project.id === activeProjectId;
             const isEditing = editingId === project.id;
-            const symbolCount = project.doc.symbols.length;
-            const wallCount = project.doc.walls.length;
+            const floors = getProjectFloors(project.doc);
+            const symbolCount = floors.reduce((sum, f) => sum + f.symbols.length, 0);
+            const wallCount = floors.reduce((sum, f) => sum + f.walls.length, 0);
 
             return (
               <li
@@ -174,6 +176,7 @@ export function ProjectsModal({
                         Editado em {formatProjectTimestamp(project.updatedAt)}
                       </span>
                       <span>
+                        {floors.length > 1 ? `${floors.length} pavimentos, ` : ''}
                         {symbolCount} {symbolCount === 1 ? 'símbolo' : 'símbolos'}, {wallCount}{' '}
                         {wallCount === 1 ? 'parede' : 'paredes'}
                       </span>
