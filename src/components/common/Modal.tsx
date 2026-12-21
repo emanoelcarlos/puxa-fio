@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { CloseIcon } from './Icons';
 
 interface ModalProps {
   open: boolean;
@@ -25,7 +26,7 @@ export function Modal({
       aria-modal="true"
       aria-label={title}
       onClick={onClose}
-      className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 bg-slate-950/55 z-50 flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -37,9 +38,9 @@ export function Modal({
             type="button"
             aria-label="Fechar"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
           >
-            ✕
+            <CloseIcon />
           </button>
         </div>
         <div className="p-5 overflow-y-auto">{children}</div>

@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { CATEGORY_LABELS, SYMBOL_CATALOG } from '../../constants/symbolCatalog';
 import type { SymbolCategory, SymbolMeta } from '../../types/project';
+import { normalizeSymbol } from '../../utils/normalize';
+import { renderSymbolSvgShape } from '../../utils/svgSymbols';
+import { CloseIcon, SearchIcon, TrashIcon } from '../common/Icons';
 
 interface CatalogEntry extends SymbolMeta {
   type: string;
@@ -12,7 +15,77 @@ interface LeftSidebarProps {
   onCloseMobile: () => void;
   onAddSymbol: (type: string) => void;
   onClear: () => void;
-  onLoadExample: () => void;
+  onLoadExample?: () => void;
+}
+
+function getPreviewBox(type: string): { viewBox: string; scale: number } {
+  switch (type) {
+    case 'door':
+      return { viewBox: '-6 -26 34 32', scale: 2.2 };
+    case 'window':
+      return { viewBox: '-22 -14 44 28', scale: 2.2 };
+    case 'light_wall':
+      return { viewBox: '-4 -14 34 28', scale: 1 };
+    case 'light_tubular':
+    case 'light_tubular_emb':
+    case 'light_emergency':
+      return { viewBox: '-22 -14 44 28', scale: 1 };
+    case 'qdc':
+    case 'qdc_aparente':
+    case 'qglf_embutido':
+    case 'qglf_aparente':
+    case 'meter_kwh':
+      return { viewBox: '-20 -14 40 28', scale: 1 };
+    case 'outlet_double':
+      return { viewBox: '-16 -36 32 40', scale: 1 };
+    case 'outlet_triple':
+      return { viewBox: '-20 -48 40 52', scale: 1 };
+    case 'outlet_low':
+    case 'outlet_mid':
+    case 'outlet_high':
+    case 'outlet_floor':
+    case 'outlet_tue':
+    case 'ac_point':
+    case 'internet_point':
+    case 'tv_point':
+    case 'tel_ext':
+    case 'tel_int':
+      return { viewBox: '-16 -24 32 28', scale: 1 };
+    case 'switch_outlet':
+      return { viewBox: '-16 -26 32 36', scale: 1 };
+    case 'switch_simple':
+    case 'switch_bipolar':
+    case 'switch_parallel':
+    case 'switch_inter':
+    case 'switch_double':
+    case 'switch_triple':
+    case 'dimmer':
+    case 'push_minuteria':
+    case 'push_bell':
+    case 'push_bell_floor':
+    case 'sensor_presence':
+      return { viewBox: '-16 -19 32 24', scale: 1 };
+    default:
+      return { viewBox: '-18 -18 36 36', scale: 1 };
+  }
+}
+
+function SymbolCatalogPreview({ type }: { type: string }) {
+  const { viewBox, scale } = getPreviewBox(type);
+  const markup = useMemo(() => {
+    const sym = normalizeSymbol({ id: `cat_${type}`, type, x: 0, y: 0, scale: 1 });
+    return renderSymbolSvgShape(sym, scale, 'currentColor', 'var(--symbol-bg)');
+  }, [type, scale]);
+
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox={viewBox}
+      preserveAspectRatio="xMidYMid meet"
+      className="w-9 h-7 text-slate-800 dark:text-slate-100 shrink-0"
+      dangerouslySetInnerHTML={{ __html: markup }}
+    />
+  );
 }
 
 export function LeftSidebar({
@@ -21,9 +94,9 @@ export function LeftSidebar({
   onCloseMobile,
   onAddSymbol,
   onClear,
-  onLoadExample,
 }: LeftSidebarProps) {
   const [search, setSearch] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const grouped = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -55,48 +128,48 @@ export function LeftSidebar({
         openMobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
       } ${hiddenDesktop ? 'lg:hidden' : ''}`}
     >
-      <div className="p-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Simbologia NBR
-        </h2>
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">
-            Arraste ou clique
-          </span>
-          <button
-            type="button"
-            aria-label="Fechar"
-            onClick={onCloseMobile}
-            className="lg:hidden p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            ✕
-          </button>
+      <div className="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-tight">
+            Simbologia NBR
+          </h2>
+          <p className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+            NBR 5444 | Arraste ou clique
+          </p>
         </div>
+        <button
+          type="button"
+          aria-label="Fechar"
+          onClick={onCloseMobile}
+          className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+        >
+          <CloseIcon />
+        </button>
       </div>
 
       <div className="p-2 border-b border-slate-200 dark:border-slate-800">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Filtrar símbolos (ex.: paralelo, TUE, QGLF)..."
-          className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C] select-text"
-        />
+        <div className="relative">
+          <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar símbolo (ex.: paralelo, TUE)..."
+            className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C] select-text transition"
+          />
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
+      <div className="flex-1 overflow-y-auto p-2.5 space-y-3.5">
         {groupedEntries.length === 0 ? (
           <div className="py-8 px-3 text-center space-y-2">
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
               Nenhum símbolo encontrado para &ldquo;{search.trim()}&rdquo;
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Tente buscar pelo código NBR, categoria ou nome do componente.
-            </p>
             <button
               type="button"
               onClick={() => setSearch('')}
-              className="mt-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition"
+              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition"
             >
               Limpar filtro
             </button>
@@ -104,7 +177,7 @@ export function LeftSidebar({
         ) : (
           groupedEntries.map(([category, items]) => (
             <div key={category}>
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 px-1">
+              <h3 className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5 px-0.5">
                 {CATEGORY_LABELS[category as SymbolCategory] ?? category}
               </h3>
               <div className="grid grid-cols-2 gap-1.5">
@@ -119,20 +192,17 @@ export function LeftSidebar({
                       if (window.innerWidth < 1024) onCloseMobile();
                     }}
                     title={item.name}
-                    className="p-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-[#EA580C] hover:bg-[#EA580C]/5 text-left transition flex flex-col gap-1"
+                    className="group p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#EA580C] hover:bg-[#FFF7ED]/50 dark:hover:bg-[#EA580C]/10 text-center transition flex flex-col items-center gap-1"
                   >
-                    <span className="text-[11px] font-semibold leading-snug line-clamp-2 text-slate-700 dark:text-slate-200">
+                    <div className="h-8 flex items-center justify-center">
+                      <SymbolCatalogPreview type={item.type} />
+                    </div>
+                    <span className="text-[11px] font-medium leading-tight line-clamp-2 text-slate-700 dark:text-slate-200">
                       {item.name}
                     </span>
-                    {item.defaultPower > 0 ? (
-                      <span className="font-mono text-[11px] text-[#C2410C] dark:text-[#FB923C]">
-                        {item.defaultPower} VA
-                      </span>
-                    ) : (
-                      <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                        {item.defaultCircuit || 'NBR'}
-                      </span>
-                    )}
+                    <span className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-500 group-hover:text-[#C2410C] dark:group-hover:text-[#FB923C] transition">
+                      {item.defaultPower > 0 ? `${item.defaultPower} VA` : item.defaultCircuit || 'NBR'}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -141,27 +211,43 @@ export function LeftSidebar({
         )}
       </div>
 
-      <div className="p-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => {
-            onClear();
-            if (window.innerWidth < 1024) onCloseMobile();
-          }}
-          className="flex-1 min-w-0 py-1.5 px-2 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 text-[11px] font-semibold flex items-center justify-center gap-1 transition"
-        >
-          <span className="truncate">Limpar</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onLoadExample();
-            if (window.innerWidth < 1024) onCloseMobile();
-          }}
-          className="flex-1 min-w-0 py-1.5 px-2 rounded-lg border border-[#FED7AA] dark:border-[#7C2D12] bg-[#FFF7ED] dark:bg-[#431407]/40 hover:bg-[#FFEDD5] text-[#9A3412] dark:text-[#FB923C] text-[11px] font-semibold flex items-center justify-center gap-1 transition"
-        >
-          <span className="truncate">Carregar Exemplo</span>
-        </button>
+      <div className="p-2 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
+        {confirmClear ? (
+          <div className="flex items-center justify-between gap-1.5 px-1">
+            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate">
+              Limpar pavimento?
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmClear(false);
+                  onClear();
+                  if (window.innerWidth < 1024) onCloseMobile();
+                }}
+                className="px-2 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold transition"
+              >
+                Confirmar
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-medium transition"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmClear(true)}
+            className="w-full py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-800 hover:bg-rose-50/70 dark:hover:bg-rose-950/30 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 text-[11px] font-medium flex items-center justify-center gap-1.5 transition"
+          >
+            <TrashIcon className="w-3.5 h-3.5" />
+            <span>Limpar planta</span>
+          </button>
+        )}
       </div>
     </aside>
   );

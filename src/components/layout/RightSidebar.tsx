@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AlignAction, FlipAxis, LayerDirection } from '../../types/editor';
 import type { SelectionRef } from '../../types/project';
+import { CloseIcon } from '../common/Icons';
 import { PropertiesPanel } from '../sidebar/PropertiesPanel';
 import { SchedulePanel } from '../sidebar/SchedulePanel';
 
@@ -88,9 +89,9 @@ export function RightSidebar({
           type="button"
           aria-label="Fechar"
           onClick={onCloseMobile}
-          className="lg:hidden px-2 py-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+          className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800"
         >
-          ✕
+          <CloseIcon />
         </button>
       </div>
 

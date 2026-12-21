@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useProject } from '../../context/ProjectContext';
 import { getActiveFloorId, getProjectFloors } from '../../utils/floors';
+import { CloseIcon } from '../common/Icons';
 
 interface FloorTabsBarProps {
   onFloorChanged?: () => void;
@@ -118,9 +119,9 @@ export function FloorTabsBar({ onFloorChanged, showToast }: FloorTabsBarProps) {
                   e.stopPropagation();
                   handleDelete(floor.id);
                 }}
-                className="ml-0.5 text-[10px] text-slate-400 hover:text-rose-500 cursor-pointer leading-none px-0.5"
+                className="ml-0.5 text-slate-400 hover:text-rose-500 cursor-pointer p-0.5 rounded"
               >
-                ✕
+                <CloseIcon className="w-2.5 h-2.5" />
               </button>
             )}
           </div>

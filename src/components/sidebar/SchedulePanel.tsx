@@ -9,6 +9,7 @@ import {
   getSymbolRoomName,
   type ScheduleScope,
 } from '../../utils/schedule';
+import { GripIcon } from '../common/Icons';
 
 interface DragPayload {
   label: string;
@@ -155,10 +156,9 @@ export function SchedulePanel({
             </p>
           </div>
         ) : (
-          <div className="space-y-2">
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
               <table className="w-full text-left text-[11px]">
-                <thead className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold">
+                <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className="py-1.5 px-2">Circ.</th>
                     <th className="py-1.5 px-1.5 text-center">V</th>
@@ -244,19 +244,18 @@ export function SchedulePanel({
                   })}
                 </tbody>
               </table>
+              {overloadedCircuits.length > 0 && (
+                <div className="px-2.5 py-2 border-t border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5">
+                  <p className="font-semibold">Atenção NBR 5410:</p>
+                  {overloadedCircuits.map((key) => (
+                    <p key={key}>
+                      <strong className="font-mono">{key}:</strong>{' '}
+                      {schedule.circuits[key].overloadWarning}
+                    </p>
+                  ))}
+                </div>
+              )}
             </div>
-            {overloadedCircuits.length > 0 && (
-              <div className="p-2.5 rounded-xl border border-amber-300/80 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 text-[11px] text-amber-800 dark:text-amber-300 space-y-1">
-                <p className="font-semibold">Atenção NBR 5410:</p>
-                {overloadedCircuits.map((key) => (
-                  <p key={key}>
-                    <strong className="font-mono">{key}:</strong>{' '}
-                    {schedule.circuits[key].overloadWarning}
-                  </p>
-                ))}
-              </div>
-            )}
-          </div>
         )}
       </div>
 
@@ -388,9 +387,14 @@ export function SchedulePanel({
               </p>
             </div>
           ) : (
-            <ul className="space-y-2 text-xs">
+            <ul className="space-y-2.5 text-xs">
               {visibleRooms.map((room) => {
                 const roomItems = Object.entries(schedule.bomByRoomMap[room]);
+                const isDropTarget =
+                  effectiveScope === 'active' &&
+                  dragPayload !== null &&
+                  dragPayload.fromRoom !== room;
+
                 return (
                   <li
                     key={room}
@@ -402,20 +406,26 @@ export function SchedulePanel({
                       e.preventDefault();
                       handleRoomDrop(room);
                     }}
-                    className="space-y-1 p-1.5 rounded-xl border border-transparent hover:border-[#EA580C]/40 transition"
+                    className={`rounded-xl border overflow-hidden bg-white dark:bg-slate-900 transition ${
+                      isDropTarget
+                        ? 'border-[#EA580C] bg-[#FFF7ED]/40 dark:bg-[#EA580C]/10'
+                        : 'border-slate-200 dark:border-slate-800'
+                    }`}
                   >
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#C2410C] dark:text-[#FB923C] px-1 flex justify-between">
-                      <span>{room}</span>
-                      {effectiveScope === 'active' && (
-                        <span className="text-[10px] font-normal text-slate-400">solte aqui</span>
+                    <div className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center justify-between">
+                      <span className="truncate">{room}</span>
+                      {isDropTarget && (
+                        <span className="text-[10px] font-semibold normal-case text-[#C2410C] dark:text-[#FB923C] shrink-0">
+                          soltar aqui
+                        </span>
                       )}
                     </div>
                     {roomItems.length === 0 ? (
-                      <p className="px-2 py-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="px-2.5 py-2 text-[11px] text-slate-500 dark:text-slate-400">
                         Nenhum item elétrico neste cômodo
                       </p>
                     ) : (
-                      <ul className="space-y-1">
+                      <ul className="divide-y divide-slate-200/80 dark:divide-slate-800">
                         {roomItems.map(([name, qty]) => (
                           <li
                             key={name}
@@ -424,6 +434,7 @@ export function SchedulePanel({
                               effectiveScope === 'active' &&
                               setDragPayload({ label: name, fromRoom: room })
                             }
+                            onDragEnd={() => setDragPayload(null)}
                             onClick={() => {
                               if (effectiveScope !== 'active') return;
                               const matched: SelectionRef[] = doc.symbols
@@ -432,13 +443,17 @@ export function SchedulePanel({
                               setSelectedItems(matched);
                               showToast(`${matched.length} item(ns) selecionado(s)`);
                             }}
-                            className="flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-[#EA580C]/10 cursor-pointer transition"
+                            className="group flex items-center justify-between gap-2 py-1.5 px-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition"
                           >
                             {effectiveScope === 'active' && (
-                              <span className="text-slate-400 text-[11px] cursor-grab">⋮⋮</span>
+                              <span className="text-slate-300 dark:text-slate-600 group-hover:text-slate-500 dark:group-hover:text-slate-400 cursor-grab shrink-0">
+                                <GripIcon />
+                              </span>
                             )}
-                            <span className="flex-1 leading-snug">{name}</span>
-                            <span className="font-mono font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C]">
+                            <span className="flex-1 leading-snug text-slate-700 dark:text-slate-200">
+                              {name}
+                            </span>
+                            <span className="font-mono font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C] shrink-0">
                               {qty}x
                             </span>
                           </li>
@@ -460,7 +475,7 @@ export function SchedulePanel({
             </p>
           </div>
         ) : (
-          <ul className="space-y-1.5 text-xs">
+          <ul className="rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200/80 dark:divide-slate-800 overflow-hidden bg-white dark:bg-slate-900 text-xs">
             {bomEntries.map(([name, qty]) => (
               <li
                 key={name}
@@ -471,9 +486,9 @@ export function SchedulePanel({
                   setSelectedItems(matched);
                   showToast(`${matched.length} item(ns) selecionado(s)`);
                 }}
-                className="flex items-center justify-between py-1.5 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-[#EA580C]/10 cursor-pointer transition"
+                className="flex items-center justify-between py-1.5 px-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition"
               >
-                <span className="pr-2 leading-snug">{name}</span>
+                <span className="pr-2 leading-snug text-slate-700 dark:text-slate-200">{name}</span>
                 <span className="font-mono font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C] shrink-0">
                   {qty}x
                 </span>

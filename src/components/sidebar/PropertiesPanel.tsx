@@ -16,7 +16,22 @@ import type {
 import { resizeWallLengthMeters } from '../../utils/geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol } from '../../utils/normalize';
 import { getAutoSymbolRoomName } from '../../utils/schedule';
-import { LockIcon, TrashIcon, UnlockIcon } from '../common/Icons';
+import {
+  AlignBottomIcon,
+  AlignCenterHIcon,
+  AlignCenterVIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  AlignTopIcon,
+  CloseIcon,
+  DistributeHIcon,
+  DistributeVIcon,
+  FlipHorizontalIcon,
+  FlipVerticalIcon,
+  LockIcon,
+  TrashIcon,
+  UnlockIcon,
+} from '../common/Icons';
 import { LayerOrderControls } from './LayerOrderControls';
 
 function WallLengthField({
@@ -189,73 +204,59 @@ export function PropertiesPanel({
   };
 
   if (validSelected.length === 0) {
+    const shortcuts: Array<[string, string]> = [
+      ['Ferramentas', 'S M P E C R A I'],
+      ['Copiar / Colar', 'Ctrl+C / V'],
+      ['Duplicar', 'Ctrl+D'],
+      ['Desfazer / Refazer', 'Ctrl+Z / Y'],
+      ['Agrupar / Bloquear', 'Ctrl+G / L'],
+      ['Mover seleção', 'Setas (+Shift)'],
+      ['Girar / Espelhar', 'G / H / V'],
+      ['Excluir seleção', 'Del'],
+    ];
+
     return (
-      <div className="text-center py-8 px-3 space-y-3">
-        <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-          Nenhum elemento selecionado
-        </p>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-          Clique em um símbolo, eletroduto, parede, rótulo de cômodo ou imagem de referência na
-          planta para editar suas propriedades, circuito, potência e camadas.
-        </p>
+      <div className="py-5 px-1 space-y-4">
+        <div className="text-center space-y-1">
+          <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            Nenhum elemento selecionado
+          </p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500">
+            Selecione um item na planta para editar.
+          </p>
+        </div>
+
         {lockedCount > 0 && (
-          <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-left flex items-center justify-between gap-2">
+          <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
               {lockedCount} {lockedCount === 1 ? 'elemento bloqueado' : 'elementos bloqueados'}
             </span>
             <button
               type="button"
               onClick={handleUnlockAll}
-              className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer transition shrink-0"
+              className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 shrink-0 transition"
             >
               Desbloquear todos
             </button>
           </div>
         )}
-        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-left space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-          <p className="font-semibold text-slate-600 dark:text-slate-300">Atalhos úteis:</p>
-          <p>
-            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
-              S / M / P / E / C / R / A / I
-            </kbd>{' '}
-            Ferramentas
+
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            Atalhos úteis:
           </p>
-          <p>
-            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
-              Ctrl+C / V / D
-            </kbd>{' '}
-            Copiar / Colar / Duplicar
-          </p>
-          <p>
-            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
-              Ctrl+Z / Ctrl+Y
-            </kbd>{' '}
-            Desfazer / Refazer
-          </p>
-          <p>
-            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
-              Ctrl+G / Ctrl+L
-            </kbd>{' '}
-            Agrupar / Bloquear
-          </p>
-          <p>
-            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
-              Setas
-            </kbd>{' '}
-            Mover seleção (+ Shift)
-          </p>
-          <p>
-            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
-              G / H / V
-            </kbd>{' '}
-            Girar 45° / Espelhar H / V
-          </p>
-          <p>
-            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono">
-              Del
-            </kbd>{' '}
-            Excluir seleção
-          </p>
+          <dl className="divide-y divide-slate-100 dark:divide-slate-800/80 text-[11px]">
+            {shortcuts.map(([action, keys]) => (
+              <div key={action} className="py-1 flex items-center justify-between gap-2">
+                <dt className="text-slate-500 dark:text-slate-400">{action}</dt>
+                <dd>
+                  <kbd className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 font-mono text-[10px] text-slate-700 dark:text-slate-200">
+                    {keys}
+                  </kbd>
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </div>
     );
@@ -312,77 +313,97 @@ export function PropertiesPanel({
           <button
             type="button"
             onClick={onGroup}
-            className="py-2 rounded-lg bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C] text-xs font-semibold"
+            className="py-1.5 px-2.5 rounded-lg bg-[#EA580C]/15 hover:bg-[#EA580C]/25 text-[#C2410C] dark:text-[#FB923C] text-xs font-semibold transition"
           >
             Agrupar (Ctrl+G)
           </button>
           <button
             type="button"
             onClick={onUngroup}
-            className="py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold"
+            className="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium transition"
           >
             Desagrupar
-          </button>
-          <button
-            type="button"
-            onClick={() => onFlipSelected('horizontal')}
-            className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium"
-          >
-            Espelhar Horiz. ⇄
-          </button>
-          <button
-            type="button"
-            onClick={() => onFlipSelected('vertical')}
-            className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium"
-          >
-            Espelhar Vert. ⇅
           </button>
         </div>
 
         {onAlignSelected && (
           <div className="space-y-1.5">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Alinhar e Distribuir</p>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  ['left', 'Esquerda'],
-                  ['center-x', 'Centro H'],
-                  ['right', 'Direita'],
-                  ['top', 'Topo'],
-                  ['center-y', 'Centro V'],
-                  ['bottom', 'Base'],
-                ] as Array<[AlignAction, string]>
-              ).map(([action, label]) => (
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Alinhamento e Distribuição
+            </p>
+            <div className="flex items-center gap-1">
+              <div className="flex-1 grid grid-cols-6 gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                {(
+                  [
+                    ['left', 'Esquerda', <AlignLeftIcon key="l" />],
+                    ['center-x', 'Centro H', <AlignCenterHIcon key="cx" />],
+                    ['right', 'Direita', <AlignRightIcon key="r" />],
+                    ['top', 'Topo', <AlignTopIcon key="t" />],
+                    ['center-y', 'Centro V', <AlignCenterVIcon key="cy" />],
+                    ['bottom', 'Base', <AlignBottomIcon key="b" />],
+                  ] as const
+                ).map(([action, label, icon]) => (
+                  <button
+                    key={action}
+                    type="button"
+                    title={`Alinhar: ${label}`}
+                    aria-label={label}
+                    onClick={() => onAlignSelected(action)}
+                    className="h-7 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-white transition"
+                  >
+                    {icon}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shrink-0">
                 <button
-                  key={action}
                   type="button"
-                  onClick={() => onAlignSelected(action)}
-                  className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium cursor-pointer transition"
+                  disabled={validSelected.length < 3}
+                  title="Distribuir horizontalmente"
+                  aria-label="Distribuir Horiz."
+                  onClick={() => onAlignSelected('distribute-x')}
+                  className="w-7 h-7 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 disabled:opacity-35 disabled:cursor-not-allowed transition"
                 >
-                  {label}
+                  <DistributeHIcon />
                 </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-1">
-              <button
-                type="button"
-                disabled={validSelected.length < 3}
-                onClick={() => onAlignSelected('distribute-x')}
-                className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-medium cursor-pointer transition"
-              >
-                Distribuir Horiz.
-              </button>
-              <button
-                type="button"
-                disabled={validSelected.length < 3}
-                onClick={() => onAlignSelected('distribute-y')}
-                className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-medium cursor-pointer transition"
-              >
-                Distribuir Vert.
-              </button>
+                <button
+                  type="button"
+                  disabled={validSelected.length < 3}
+                  title="Distribuir verticalmente"
+                  aria-label="Distribuir Vert."
+                  onClick={() => onAlignSelected('distribute-y')}
+                  className="w-7 h-7 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 disabled:opacity-35 disabled:cursor-not-allowed transition"
+                >
+                  <DistributeVIcon />
+                </button>
+              </div>
             </div>
           </div>
         )}
+
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Espelhar</p>
+          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => onFlipSelected('horizontal')}
+              title="Espelhar horizontalmente (H)"
+              className="h-7 rounded-md flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-white transition"
+            >
+              <FlipHorizontalIcon />
+              <span>Horizontal</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onFlipSelected('vertical')}
+              title="Espelhar verticalmente (V)"
+              className="h-7 rounded-md flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-white transition"
+            >
+              <FlipVerticalIcon />
+              <span>Vertical</span>
+            </button>
+          </div>
+        </div>
 
         <LayerOrderControls onChangeLayer={onChangeLayer} />
       </div>
@@ -618,9 +639,10 @@ export function PropertiesPanel({
                               return { sections: next };
                             })
                           }
-                          className="p-1 text-rose-500 text-xs"
+                          aria-label={`Remover seção ${idx + 1}`}
+                          className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
                         >
-                          ✕
+                          <CloseIcon className="w-3 h-3" />
                         </button>
                       )}
                     </div>
@@ -704,20 +726,24 @@ export function PropertiesPanel({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={() => onFlipSelected('horizontal')}
-                  className="py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800"
+                  title="Espelhar horizontalmente (H)"
+                  className="h-7 rounded-md flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-white transition"
                 >
-                  Espelhar Horiz. ⇄
+                  <FlipHorizontalIcon />
+                  <span>Horizontal</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onFlipSelected('vertical')}
-                  className="py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800"
+                  title="Espelhar verticalmente (V)"
+                  className="h-7 rounded-md flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-white transition"
                 >
-                  Espelhar Vert. ⇅
+                  <FlipVerticalIcon />
+                  <span>Vertical</span>
                 </button>
               </div>
               <LayerOrderControls onChangeLayer={onChangeLayer} />
@@ -813,7 +839,7 @@ export function PropertiesPanel({
                             wires: { ...el.wires, [key]: Math.max(0, Number(e.target.value)) },
                           }))
                         }
-                        className="w-full p-1 text-xs font-mono text-center rounded bg-slate-100 dark:bg-slate-800"
+                        className="w-full py-1 px-1 text-xs font-mono text-center rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C]"
                       />
                     </label>
                   ))}

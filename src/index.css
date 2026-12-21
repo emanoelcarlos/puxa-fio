@@ -2,9 +2,21 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --symbol-bg: #ffffff;
+}
+
+.dark {
+  --symbol-bg: #0f172a;
+}
+
 @layer base {
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
   }
 
   .font-display {

@@ -194,3 +194,218 @@ export function FolderIcon({ className = 'w-4 h-4' }: IconProps) {
     </svg>
   );
 }
+
+export function SearchIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <circle cx="11" cy="11" r="7" />
+      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    </svg>
+  );
+}
+
+export function PencilIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+export function CopyIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="9" y="9" width="13" height="13" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+export function CloseIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
+
+export function LayersIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+      <polygon points="12 2 2 7 12 12 22 7 12 2" />
+      <polyline points="2 12 12 17 22 12" />
+      <polyline points="2 17 12 22 22 17" />
+    </svg>
+  );
+}
+
+export function EyeIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+export function EyeOffIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+      <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+      <path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+      <line x1="2" y1="2" x2="22" y2="22" />
+    </svg>
+  );
+}
+
+export function FlipHorizontalIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+      <line x1="12" y1="3" x2="12" y2="21" strokeDasharray="2 2" />
+      <polygon points="9 7 4 12 9 17 9 7" />
+      <polygon points="15 7 20 12 15 17 15 7" />
+    </svg>
+  );
+}
+
+export function FlipVerticalIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+      <line x1="3" y1="12" x2="21" y2="12" strokeDasharray="2 2" />
+      <polygon points="7 9 12 4 17 9 7 9" />
+      <polygon points="7 15 12 20 17 15 7 15" />
+    </svg>
+  );
+}
+
+export function AlignLeftIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="4" y1="3" x2="4" y2="21" />
+      <rect x="8" y="6" width="11" height="4" rx="1" />
+      <rect x="8" y="14" width="7" height="4" rx="1" />
+    </svg>
+  );
+}
+
+export function AlignCenterHIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="12" y1="3" x2="12" y2="21" />
+      <rect x="5" y="6" width="14" height="4" rx="1" />
+      <rect x="7" y="14" width="10" height="4" rx="1" />
+    </svg>
+  );
+}
+
+export function AlignRightIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="20" y1="3" x2="20" y2="21" />
+      <rect x="5" y="6" width="11" height="4" rx="1" />
+      <rect x="9" y="14" width="7" height="4" rx="1" />
+    </svg>
+  );
+}
+
+export function AlignTopIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="3" y1="4" x2="21" y2="4" />
+      <rect x="6" y="8" width="4" height="11" rx="1" />
+      <rect x="14" y="8" width="4" height="7" rx="1" />
+    </svg>
+  );
+}
+
+export function AlignCenterVIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="3" y1="12" x2="21" y2="12" />
+      <rect x="6" y="5" width="4" height="14" rx="1" />
+      <rect x="14" y="7" width="4" height="10" rx="1" />
+    </svg>
+  );
+}
+
+export function AlignBottomIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="3" y1="20" x2="21" y2="20" />
+      <rect x="6" y="5" width="4" height="11" rx="1" />
+      <rect x="14" y="9" width="4" height="7" rx="1" />
+    </svg>
+  );
+}
+
+export function DistributeHIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="4" y1="4" x2="4" y2="20" />
+      <line x1="20" y1="4" x2="20" y2="20" />
+      <rect x="9.5" y="7" width="5" height="10" rx="1" />
+    </svg>
+  );
+}
+
+export function DistributeVIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="4" y1="4" x2="20" y2="4" />
+      <line x1="4" y1="20" x2="20" y2="20" />
+      <rect x="7" y="9.5" width="10" height="5" rx="1" />
+    </svg>
+  );
+}
+
+export function LayerBottomIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="9" y="3" width="12" height="12" rx="1.5" strokeDasharray="2 2" />
+      <rect x="3" y="9" width="12" height="12" rx="1.5" fill="currentColor" fillOpacity="0.18" />
+    </svg>
+  );
+}
+
+export function LayerDownIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 5v14" />
+      <path d="m17 14-5 5-5-5" />
+    </svg>
+  );
+}
+
+export function LayerUpIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 19V5" />
+      <path d="m7 10 5-5 5 5" />
+    </svg>
+  );
+}
+
+export function LayerTopIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="3" y="9" width="12" height="12" rx="1.5" strokeDasharray="2 2" />
+      <rect x="9" y="3" width="12" height="12" rx="1.5" fill="currentColor" fillOpacity="0.18" />
+    </svg>
+  );
+}
+
+export function GripIcon({ className = 'w-3 h-3' }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="currentColor">
+      <circle cx="5.5" cy="4" r="1.2" />
+      <circle cx="10.5" cy="4" r="1.2" />
+      <circle cx="5.5" cy="8" r="1.2" />
+      <circle cx="10.5" cy="8" r="1.2" />
+      <circle cx="5.5" cy="12" r="1.2" />
+      <circle cx="10.5" cy="12" r="1.2" />
+    </svg>
+  );
+}

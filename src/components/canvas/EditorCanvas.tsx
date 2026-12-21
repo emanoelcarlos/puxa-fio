@@ -8,7 +8,7 @@ import {
   type RefObject,
   type WheelEvent,
 } from 'react';
-import { PIXELS_PER_METER } from '../../constants/editor';
+import { DEFAULT_LAYER_VISIBILITY, PIXELS_PER_METER } from '../../constants/editor';
 import { SYMBOL_CATALOG } from '../../constants/symbolCatalog';
 import { useProject } from '../../context/ProjectContext';
 import type {
@@ -19,7 +19,7 @@ import type {
   Point2D,
   ViewportState,
 } from '../../types/editor';
-import type { SelectionRef } from '../../types/project';
+import type { LayerVisibility, SelectionRef } from '../../types/project';
 import { computeSmartGuides } from '../../utils/alignment';
 import {
   constrainToOrthoAngle,
@@ -39,17 +39,25 @@ import {
 } from '../../utils/geometry';
 import { uid } from '../../utils/id';
 import { normalizeConduit, normalizeText, normalizeWall } from '../../utils/normalize';
-import { FitScreenIcon } from '../common/Icons';
+import { CloseIcon, EyeIcon, EyeOffIcon, FitScreenIcon, LayersIcon } from '../common/Icons';
 import { FloorTabsBar } from './FloorTabsBar';
 
-const TOOL_HINTS: Record<EditorTool, string> = {
+const LAYER_OPTIONS: Array<[keyof LayerVisibility, string]> = [
+  ['architecture', 'Arquitetura'],
+  ['lighting', 'Iluminação'],
+  ['outlets', 'Tomadas / Quadros'],
+  ['conduits', 'Eletrodutos'],
+  ['rooms', 'Cômodos'],
+  ['images', 'Imagem de Ref.'],
+];
+
+const TOOL_HINTS: Partial<Record<EditorTool, string>> = {
   ruler: 'Régua: clique e arraste para medir distância em metros',
   area: 'Área: clique e arraste para medir m²',
   wall: 'Parede: clique e arraste para desenhar (Shift: trava 45°/90°)',
   conduit: 'Eletroduto: clique e arraste entre dois pontos (Shift: trava 45°/90°)',
   text: 'Cômodo: clique na planta para inserir um rótulo de ambiente',
   pan: 'Mover tela: arraste o canvas para deslocar a visualização',
-  select: 'Arraste símbolos do painel esquerdo ou escolha uma ferramenta acima',
 };
 
 function dedupeSelection(items: SelectionRef[]): SelectionRef[] {
@@ -121,9 +129,22 @@ export function EditorCanvas({
   const { doc, commit, replaceNoHistory, pushSnapshot } = useProject();
   const [cursorCoords, setCursorCoords] = useState('0.00m , 0.00m');
   const [calibrationInput, setCalibrationInput] = useState('3.00');
+  const [layersOpen, setLayersOpen] = useState(false);
+  const layersPopoverRef = useRef<HTMLDivElement | null>(null);
   const dragSnapshotPushedRef = useRef(false);
   const drawStartSymbolIdRef = useRef<string | undefined>(undefined);
   const drawEndSymbolIdRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!layersOpen) return;
+    const handleOutside = (e: Event) => {
+      const target = e.target as Node | null;
+      if (layersPopoverRef.current && target && layersPopoverRef.current.contains(target)) return;
+      setLayersOpen(false);
+    };
+    window.addEventListener('pointerdown', handleOutside, true);
+    return () => window.removeEventListener('pointerdown', handleOutside, true);
+  }, [layersOpen]);
 
   useEffect(() => {
     if (calibration?.p1 && calibration?.p2) {
@@ -789,32 +810,49 @@ export function EditorCanvas({
         onWheel={handleWheel}
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onOpenContextMenu({
-            x: Math.min(e.clientX, window.innerWidth - 210),
-            y: Math.min(e.clientY, window.innerHeight - 280),
-          });
-        }}
-        className="w-full h-full block touch-none cursor-crosshair"
-      />
+          onContextMenu={(e) => {
+            e.preventDefault();
+            onOpenContextMenu({
+              x: Math.min(e.clientX, window.innerWidth - 210),
+              y: Math.min(e.clientY, window.innerHeight - 280),
+            });
+          }}
+          className={`w-full h-full block touch-none ${
+            calibration || tool === 'wall' || tool === 'conduit' || tool === 'ruler' || tool === 'area' || tool === 'text'
+              ? 'cursor-crosshair'
+              : tool === 'pan'
+                ? 'cursor-grab active:cursor-grabbing'
+                : 'cursor-default'
+          }`}
+        />
 
       {/* Status Hint & Coordinates */}
-      <div className="absolute top-2.5 left-2.5 right-2.5 sm:right-auto max-w-[calc(100%-1.25rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-xl text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 shadow-sm flex items-center gap-2 pointer-events-none">
-        <span className="min-w-0 flex-1 truncate">
-          {calibration
-            ? !calibration.p1
-              ? 'Calibração: clique no 1º ponto de uma medida conhecida na imagem'
-              : !calibration.p2
-                ? 'Calibração: clique no 2º ponto para definir a medida conhecida'
-                : 'Calibração: informe a medida real em metros para ajustar a escala'
-            : TOOL_HINTS[tool]}
-        </span>
-        <span className="text-slate-300 dark:text-slate-700 shrink-0">|</span>
-        <span className="font-mono text-[11px] tabular-nums text-[#C2410C] dark:text-[#FB923C] shrink-0">
-          {cursorCoords}
-        </span>
-      </div>
+      {(() => {
+        const activeHint = calibration
+          ? !calibration.p1
+            ? 'Calibração: clique no 1º ponto de uma medida conhecida na imagem'
+            : !calibration.p2
+              ? 'Calibração: clique no 2º ponto para definir a medida conhecida'
+              : 'Calibração: informe a medida real em metros para ajustar a escala'
+          : TOOL_HINTS[tool] || null;
+        return (
+          <div
+            className={`absolute top-2.5 left-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2.5 py-1 rounded-lg text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 shadow-xs flex items-center gap-2 pointer-events-none ${
+              activeHint ? 'right-2.5 sm:right-auto max-w-[calc(100%-1.25rem)]' : ''
+            }`}
+          >
+            {activeHint && (
+              <>
+                <span className="min-w-0 flex-1 truncate">{activeHint}</span>
+                <span className="text-slate-300 dark:text-slate-700 shrink-0">|</span>
+              </>
+            )}
+            <span className="font-mono text-[11px] tabular-nums text-[#C2410C] dark:text-[#FB923C] shrink-0">
+              {cursorCoords}
+            </span>
+          </div>
+        );
+      })()}
 
       {/* 2-Point Image Calibration Prompt */}
       {calibration && calibration.p1 && calibration.p2 && (
@@ -836,9 +874,9 @@ export function EditorCanvas({
               type="button"
               aria-label="Cancelar calibração"
               onClick={() => onUpdateCalibration(null)}
-              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs cursor-pointer"
+              className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
             >
-              ✕
+              <CloseIcon className="w-3.5 h-3.5" />
             </button>
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -940,6 +978,88 @@ export function EditorCanvas({
         >
           Grade: {doc.snapEnabled ? 'ON' : 'OFF'}
         </button>
+
+        {/* Live Layers Visibility Popover */}
+        {(() => {
+          const visibility = doc.layerVisibility ?? DEFAULT_LAYER_VISIBILITY;
+          const hiddenCount = Object.values(visibility).filter((v) => v === false).length;
+          return (
+            <div ref={layersPopoverRef} className="relative shrink-0">
+              <button
+                type="button"
+                aria-label="Camadas visíveis"
+                aria-expanded={layersOpen}
+                onClick={() => setLayersOpen((v) => !v)}
+                className={`px-2 h-7 rounded-lg text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap transition ${
+                  layersOpen || hiddenCount > 0
+                    ? 'bg-[#EA580C]/15 text-[#C2410C] dark:text-[#FB923C]'
+                    : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <LayersIcon className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Camadas</span>
+                {hiddenCount > 0 && (
+                  <span className="font-mono text-[10px]">({6 - hiddenCount}/6)</span>
+                )}
+              </button>
+
+              {layersOpen && (
+                <div className="absolute bottom-full right-0 mb-2 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg p-1.5 z-30">
+                  <div className="px-2 py-1 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 mb-1">
+                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      Camadas
+                    </span>
+                    {hiddenCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          commit((d) => ({ ...d, layerVisibility: { ...DEFAULT_LAYER_VISIBILITY } }))
+                        }
+                        className="text-[10px] font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline"
+                      >
+                        Mostrar todas
+                      </button>
+                    )}
+                  </div>
+                  <ul className="space-y-0.5">
+                    {LAYER_OPTIONS.map(([key, label]) => {
+                      const visible = visibility[key] !== false;
+                      return (
+                        <li key={key}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              commit((d) => ({
+                                ...d,
+                                layerVisibility: {
+                                  ...DEFAULT_LAYER_VISIBILITY,
+                                  ...(d.layerVisibility || {}),
+                                  [key]: !visible,
+                                },
+                              }))
+                            }
+                            className={`w-full px-2 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 transition ${
+                              visible
+                                ? 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                : 'text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className={visible ? 'font-medium' : 'line-through'}>{label}</span>
+                            {visible ? (
+                              <EyeIcon className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                            ) : (
+                              <EyeOffIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
       </div>
 

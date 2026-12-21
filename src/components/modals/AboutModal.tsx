@@ -1,3 +1,4 @@
+import { BrandLogo } from '../common/BrandLogo';
 import { Modal } from '../common/Modal';
 
 interface AboutModalProps {
@@ -10,39 +11,65 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Sobre o PuxaFio & Aviso Legal"
-      maxWidthClass="max-w-2xl"
+      title="Sobre o PuxaFio"
+      maxWidthClass="max-w-md"
       footer={
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition"
+          className="px-4 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-semibold transition"
         >
           Entendi
         </button>
       }
     >
-      <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-        <p>
-          <strong>PuxaFio</strong> é uma ferramenta auxiliar de desenho CAD 2D para plantas
-          elétricas prediais, estimativa preliminar de cargas e lista de materiais por cômodo.
-        </p>
-        <div className="p-3 rounded-xl bg-[#EA580C]/10 border border-[#EA580C]/30">
-          <strong className="text-[#9A3412] dark:text-[#FB923C]">
-            Responsabilidade Técnica:
-          </strong>{' '}
-          Este software não substitui o dimensionamento elétrico completo nem a supervisão de um
-          profissional habilitado (CREA / CFT).
+      <div className="space-y-4 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        <div className="flex items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <BrandLogo size={36} />
+          <div>
+            <div className="font-display font-bold text-sm text-slate-900 dark:text-white">
+              Puxa<span className="text-[#EA580C]">Fio</span>
+            </div>
+            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+              CAD Elétrico 2D | NBR 5410 / 5444
+            </div>
+          </div>
         </div>
+
         <p>
-          <strong>Normas:</strong> Inspirado nas referências ABNT NBR 5410, NBR 5444 e NBR IEC
-          60617. Aplicação independente, sem vínculo ou afiliação com a ABNT.
+          Ferramenta auxiliar para desenho de plantas elétricas prediais, estimativa preliminar de
+          cargas, cabeamento e lista de materiais por cômodo.
         </p>
-        <p>
-          <strong>Privacidade:</strong> Armazenamento 100% local no navegador (
-          <code>localStorage</code>). Nenhum dado de planta ou arquivo de projeto é enviado a
-          servidores externos.
-        </p>
+
+        <dl className="divide-y divide-slate-200 dark:divide-slate-800 border-t border-slate-200 dark:border-slate-800">
+          <div className="py-2.5 space-y-0.5">
+            <dt className="text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+              Responsabilidade Técnica
+            </dt>
+            <dd className="text-[11px] text-slate-500 dark:text-slate-400">
+              Não substitui o dimensionamento elétrico completo nem a supervisão de um profissional
+              habilitado (CREA / CFT).
+            </dd>
+          </div>
+          <div className="py-2.5 space-y-0.5">
+            <dt className="text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+              Normas de Referência
+            </dt>
+            <dd className="text-[11px] text-slate-500 dark:text-slate-400">
+              Inspirado nas ABNT NBR 5410, NBR 5444 e NBR IEC 60617. Aplicação independente, sem
+              vínculo com a ABNT.
+            </dd>
+          </div>
+          <div className="pt-2.5 space-y-0.5">
+            <dt className="text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+              Privacidade
+            </dt>
+            <dd className="text-[11px] text-slate-500 dark:text-slate-400">
+              Armazenamento 100% local no navegador (<code>localStorage</code>). Nenhum projeto é
+              enviado a servidores externos.
+            </dd>
+          </div>
+        </dl>
       </div>
     </Modal>
   );

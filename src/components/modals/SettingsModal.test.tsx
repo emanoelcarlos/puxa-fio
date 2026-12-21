@@ -26,4 +26,23 @@ describe('SettingsModal', () => {
     await user.click(screen.getByRole('button', { name: 'Mostrar todas' }));
     expect(conduitsToggle.checked).toBe(true);
   });
+
+  it('switches interface theme explicitly via Claro / Escuro segmented buttons', async () => {
+    const user = userEvent.setup();
+    const onToggleTheme = vi.fn();
+
+    render(
+      <ProjectProvider>
+        <SettingsModal open onClose={vi.fn()} isDark={false} onToggleTheme={onToggleTheme} />
+      </ProjectProvider>
+    );
+
+    // Clicking already-active Claro does not toggle
+    await user.click(screen.getByRole('button', { name: 'Claro' }));
+    expect(onToggleTheme).not.toHaveBeenCalled();
+
+    // Clicking Escuro invokes onToggleTheme
+    await user.click(screen.getByRole('button', { name: 'Escuro' }));
+    expect(onToggleTheme).toHaveBeenCalledTimes(1);
+  });
 });

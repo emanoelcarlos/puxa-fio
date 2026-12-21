@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ExportModal } from './ExportModal';
 
 describe('ExportModal', () => {
-  it('shows the room-grouping option only when including the BOM in PNG export and triggers CSV export', async () => {
+  it('switches formats via segmented tabs, shows room-grouping only when BOM is checked, and exports CSV', async () => {
     const user = userEvent.setup();
     const setBomByRoomPng = vi.fn();
     const onExportCsv = vi.fn();
@@ -48,7 +48,10 @@ describe('ExportModal', () => {
     await user.click(byRoomCheckbox);
     expect(setBomByRoomPng).toHaveBeenCalledWith(true);
 
-    await user.click(screen.getByRole('button', { name: /Planilha CSV/i }));
+    // Switch to CSV format tab and click primary export button
+    await user.click(screen.getByRole('tab', { name: 'CSV' }));
+    expect(screen.getByText('lista-materiais-puxafio.csv')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Exportar CSV' }));
     expect(onExportCsv).toHaveBeenCalledTimes(1);
   });
 

@@ -1,4 +1,5 @@
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_PROJECT_STATE, STORAGE_KEY } from '../../constants/editor';
 import { ProjectProvider } from '../../context/ProjectContext';
@@ -259,5 +260,85 @@ describe('EditorCanvas marquee selection', () => {
     const savedLocked = stored.symbols.find((s: { id: string }) => s.id === 's_locked');
     expect(savedLocked.x).toBe(150);
     expect(savedLocked.y).toBe(150);
+  });
+
+  it('toggles layer visibility live via the bottom Layers popover and adapts cursor by tool', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
+
+    const canvasRef: { current: HTMLCanvasElement | null } = { current: null };
+    const viewRef: { current: ViewportState } = { current: { scale: 1, offsetX: 0, offsetY: 0 } };
+    const interactRef = createInteractRef();
+
+    const { container, rerender } = render(
+      <ProjectProvider>
+        <EditorCanvas
+          canvasRef={canvasRef}
+          viewRef={viewRef}
+          interactRef={interactRef}
+          tool="select"
+          setTool={vi.fn()}
+          selectedItems={[]}
+          setSelectedItems={vi.fn()}
+          zoomInput="100%"
+          setZoomInput={vi.fn()}
+          setZoomLevel={vi.fn()}
+          fitToScreen={vi.fn()}
+          screenToWorld={(sx, sy) => ({ x: sx, y: sy })}
+          addSymbolAt={vi.fn()}
+          handleImageFile={vi.fn()}
+          onOpenContextMenu={vi.fn()}
+          onCloseContextMenu={vi.fn()}
+          draw={vi.fn()}
+          leftHiddenDesktop={false}
+          rightHiddenDesktop={false}
+          calibration={null}
+          onUpdateCalibration={vi.fn()}
+          onApplyCalibration={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    expect(canvas.className).toContain('cursor-default');
+
+    // Open live Layers popover and hide lighting
+    await user.click(screen.getByRole('button', { name: 'Camadas visíveis' }));
+    await user.click(screen.getByRole('button', { name: 'Iluminação' }));
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').layerVisibility.lighting).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Mostrar todas' }));
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').layerVisibility.lighting).toBe(true);
+
+    // Switch tool to wall -> crosshair cursor
+    rerender(
+      <ProjectProvider>
+        <EditorCanvas
+          canvasRef={canvasRef}
+          viewRef={viewRef}
+          interactRef={interactRef}
+          tool="wall"
+          setTool={vi.fn()}
+          selectedItems={[]}
+          setSelectedItems={vi.fn()}
+          zoomInput="100%"
+          setZoomInput={vi.fn()}
+          setZoomLevel={vi.fn()}
+          fitToScreen={vi.fn()}
+          screenToWorld={(sx, sy) => ({ x: sx, y: sy })}
+          addSymbolAt={vi.fn()}
+          handleImageFile={vi.fn()}
+          onOpenContextMenu={vi.fn()}
+          onCloseContextMenu={vi.fn()}
+          draw={vi.fn()}
+          leftHiddenDesktop={false}
+          rightHiddenDesktop={false}
+          calibration={null}
+          onUpdateCalibration={vi.fn()}
+          onApplyCalibration={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+    expect(canvas.className).toContain('cursor-crosshair');
   });
 });

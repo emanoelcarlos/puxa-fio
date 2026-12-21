@@ -6,7 +6,7 @@ import { ProjectProvider } from '../../context/ProjectContext';
 import { ProjectsModal } from './ProjectsModal';
 
 describe('ProjectsModal', () => {
-  it('allows creating, duplicating, renaming, switching, and deleting local projects', async () => {
+  it('supports search, click-to-open, inline rename, duplicate, and 2-step inline delete confirmation', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     const onProjectActivated = vi.fn();
@@ -29,30 +29,37 @@ describe('ProjectsModal', () => {
     );
 
     expect(screen.getByText('Apartamento 101')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Excluir' })).toBeDisabled();
+    expect(screen.getByText('Aberto')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Excluir Apartamento 101' })).toBeDisabled();
 
-    // Duplicate project
-    await user.click(screen.getByRole('button', { name: 'Duplicar' }));
+    // Duplicate project via icon button
+    await user.click(screen.getByRole('button', { name: 'Duplicar Apartamento 101' }));
     expect(screen.getByText('Apartamento 101 (Cópia)')).toBeInTheDocument();
     expect(showToast).toHaveBeenCalledWith('Projeto duplicado');
 
-    // Rename the duplicated (top) project
-    const renameButtons = screen.getAllByRole('button', { name: 'Renomear' });
-    await user.click(renameButtons[0]);
+    // Rename the duplicated project inline
+    await user.click(screen.getByRole('button', { name: 'Renomear Apartamento 101 (Cópia)' }));
     const input = screen.getByLabelText('Novo nome do projeto');
     await user.clear(input);
     await user.type(input, 'Casa Praia{Enter}');
     expect(screen.getByText('Casa Praia')).toBeInTheDocument();
 
-    // Switch back to original project via Abrir
-    await user.click(screen.getByRole('button', { name: 'Abrir' }));
+    // Search filters the list cleanly
+    const search = screen.getByLabelText('Buscar projeto');
+    await user.type(search, 'Praia');
+    expect(screen.getByText('Casa Praia')).toBeInTheDocument();
+    expect(screen.queryByText('Apartamento 101')).not.toBeInTheDocument();
+    await user.clear(search);
+
+    // Click inactive row directly to open Apartamento 101
+    await user.click(screen.getByText('Apartamento 101'));
     expect(onProjectActivated).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
 
-    // Delete button is now enabled when > 1 project exists
-    const deleteButtons = screen.getAllByRole('button', { name: 'Excluir' });
-    expect(deleteButtons[0]).not.toBeDisabled();
-    await user.click(deleteButtons[0]);
+    // 2-step inline delete confirmation for Casa Praia
+    await user.click(screen.getByRole('button', { name: 'Excluir Casa Praia' }));
+    expect(screen.getByText('Casa Praia')).toBeInTheDocument(); // not deleted before confirming
+    await user.click(screen.getByRole('button', { name: 'Excluir' }));
     expect(screen.queryByText('Casa Praia')).not.toBeInTheDocument();
   });
 });
