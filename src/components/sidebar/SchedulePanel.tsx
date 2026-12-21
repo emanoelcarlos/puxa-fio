@@ -284,11 +284,20 @@ export function SchedulePanel({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 font-mono tabular-nums">
-              {circuitKeys.map((circuitKey) => {
+            <tbody className="font-mono tabular-nums">
+              {circuitKeys.map((circuitKey, idx) => {
                 const circuit = schedule.circuits[circuitKey];
                 const isHighlighted = highlightedCircuit === circuitKey;
                 const is220 = circuit.voltage === 220;
+                const hasWarning = Boolean(circuit.overloadWarning);
+                const rowBg = isHighlighted
+                  ? 'bg-[#FFF7ED] dark:bg-[#EA580C]/15'
+                  : hasWarning
+                    ? 'bg-amber-50/40 dark:bg-amber-950/15 hover:bg-amber-50/70 dark:hover:bg-amber-950/25'
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/50';
+                const rowBorder = idx > 0 ? 'border-t border-slate-200/80 dark:border-slate-800' : '';
+                const warningAccent = hasWarning ? 'border-l-2 border-l-amber-500' : '';
+
                 return (
                   <Fragment key={circuitKey}>
                     <tr
@@ -305,13 +314,9 @@ export function SchedulePanel({
                           onToggleHighlightCircuit?.(isHighlighted ? null : circuitKey);
                         }
                       }}
-                      className={`cursor-pointer transition ${
-                        isHighlighted
-                          ? 'bg-[#FFF7ED] dark:bg-[#EA580C]/15'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                      }`}
+                      className={`cursor-pointer transition ${rowBorder} ${warningAccent} ${rowBg}`}
                     >
-                      <td className="py-2 pl-3.5 pr-1">
+                      <td className={`${hasWarning ? 'pt-2 pb-1' : 'py-2'} pl-3.5 pr-1`}>
                         <div className="font-bold text-[#C2410C] dark:text-[#FB923C]">
                           {circuitKey}
                         </div>
@@ -319,7 +324,7 @@ export function SchedulePanel({
                           {circuit.points} pt{circuit.points === 1 ? '' : 's'}
                         </div>
                       </td>
-                      <td className="py-2 px-1 text-center">
+                      <td className={`${hasWarning ? 'pt-2 pb-1' : 'py-2'} px-1 text-center`}>
                         <button
                           type="button"
                           aria-label={`Alternar tensão do circuito ${circuitKey}`}
@@ -350,13 +355,13 @@ export function SchedulePanel({
                           </span>
                         </button>
                       </td>
-                      <td className="py-2 px-1 text-right text-slate-800 dark:text-slate-200">
+                      <td className={`${hasWarning ? 'pt-2 pb-1' : 'py-2'} px-1 text-right text-slate-800 dark:text-slate-200`}>
                         {circuit.va} VA
                       </td>
-                      <td className="py-2 pl-1 pr-3.5 text-right">
+                      <td className={`${hasWarning ? 'pt-2 pb-1' : 'py-2'} pl-1 pr-3.5 text-right`}>
                         <div
                           className={
-                            circuit.overloadWarning
+                            hasWarning
                               ? 'font-semibold text-amber-700 dark:text-amber-400'
                               : 'text-slate-800 dark:text-slate-200'
                           }
@@ -368,11 +373,11 @@ export function SchedulePanel({
                         </div>
                       </td>
                     </tr>
-                    {circuit.overloadWarning && (
-                      <tr className="border-t-0">
+                    {hasWarning && (
+                      <tr className={`${warningAccent} ${rowBg}`}>
                         <td
                           colSpan={4}
-                          className="px-3.5 pb-2 pt-0 font-sans text-[10px] text-amber-700 dark:text-amber-400 leading-snug"
+                          className="pl-3.5 pr-3.5 pb-2 pt-0 font-sans text-[10px] text-amber-700 dark:text-amber-400 leading-snug"
                         >
                           {circuit.overloadWarning}
                         </td>
