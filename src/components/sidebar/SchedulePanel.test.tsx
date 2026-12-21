@@ -250,4 +250,26 @@ describe('SchedulePanel', () => {
     expect(screen.getByText('C1')).toBeInTheDocument();
     expect(screen.getByText('C2')).toBeInTheDocument();
   });
+
+  it('opens and closes section info popovers explaining the section data', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...EMPTY_PROJECT_STATE }));
+
+    render(
+      <ProjectProvider>
+        <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
+      </ProjectProvider>
+    );
+
+    const infoBtn = screen.getByRole('button', { name: 'Informações sobre Circuitos (Quadro)' });
+    await user.click(infoBtn);
+    expect(screen.getByRole('dialog', { name: 'Explicação: Circuitos (Quadro)' })).toBeInTheDocument();
+    expect(screen.getByText(/seletor 127 \| 220/i)).toBeInTheDocument();
+
+    // Pressing Escape closes the popover
+    await user.keyboard('{Escape}');
+    expect(
+      screen.queryByRole('dialog', { name: 'Explicação: Circuitos (Quadro)' })
+    ).not.toBeInTheDocument();
+  });
 });

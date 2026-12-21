@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { UNASSIGNED_ROOM } from '../../constants/editor';
 import { useProject } from '../../context/ProjectContext';
 import type { SelectionRef } from '../../types/project';
@@ -9,11 +9,94 @@ import {
   getSymbolRoomName,
   type ScheduleScope,
 } from '../../utils/schedule';
-import { GripIcon } from '../common/Icons';
+import { GripIcon, InfoIcon } from '../common/Icons';
 
 interface DragPayload {
   label: string;
   fromRoom: string;
+}
+
+interface SectionHeaderProps {
+  title: string;
+  infoLines: string[];
+  subtitle?: string;
+  right?: ReactNode;
+}
+
+function SectionHeader({ title, infoLines, subtitle, right }: SectionHeaderProps) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: Event) => {
+      const target = e.target as Node | null;
+      if (containerRef.current && target && containerRef.current.contains(target)) return;
+      setOpen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('pointerdown', handleOutside, true);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutside, true);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative px-3.5 space-y-1">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-slate-100 border-l-2 border-[#EA580C] pl-2 leading-none py-0.5 truncate">
+            {title}
+          </h2>
+          <button
+            type="button"
+            aria-label={`Informações sobre ${title}`}
+            aria-expanded={open}
+            title={`Sobre ${title}`}
+            onClick={() => setOpen((v) => !v)}
+            className={`p-0.5 rounded-md shrink-0 transition ${
+              open
+                ? 'text-[#C2410C] dark:text-[#FB923C] bg-[#EA580C]/10'
+                : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <InfoIcon className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        {right && <div className="shrink-0">{right}</div>}
+      </div>
+
+      {subtitle && (
+        <p className="text-[10px] text-slate-400 dark:text-slate-500 pl-2.5">{subtitle}</p>
+      )}
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label={`Explicação: ${title}`}
+          className="absolute left-3.5 right-3.5 top-full mt-1.5 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg z-40 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed space-y-1.5 font-normal normal-case tracking-normal"
+        >
+          <p className="font-semibold text-slate-900 dark:text-slate-100">{title}</p>
+          {infoLines.map((line, idx) => (
+            <p key={idx}>{line}</p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SectionDivider() {
+  return (
+    <div
+      aria-hidden="true"
+      className="h-2 bg-slate-100 dark:bg-slate-950 border-y border-slate-200/90 dark:border-slate-800"
+    />
+  );
 }
 
 interface SchedulePanelProps {
@@ -80,50 +163,59 @@ export function SchedulePanel({
   const compliantRooms = schedule.roomCompliance.filter((r) => r.isCompliant);
 
   return (
-    <div className="divide-y divide-slate-200 dark:divide-slate-800">
+    <div className="pb-4">
       {/* Scope Switcher (only when multiple floors exist) */}
       {floors.length > 1 && (
-        <div className="px-3.5 py-2.5">
-          <div
-            role="group"
-            aria-label="Escopo do quadro de cargas"
-            className="grid grid-cols-2 gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-          >
-            <button
-              type="button"
-              onClick={() => setScope('active')}
-              className={`py-1 px-2 rounded-md text-[11px] font-semibold truncate transition ${
-                effectiveScope === 'active'
-                  ? 'bg-white dark:bg-slate-900 shadow-xs text-[#C2410C] dark:text-[#FB923C]'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
+        <>
+          <div className="px-3.5 py-2.5">
+            <div
+              role="group"
+              aria-label="Escopo do quadro de cargas"
+              className="grid grid-cols-2 gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
             >
-              {activeFloorName}
-            </button>
-            <button
-              type="button"
-              onClick={() => setScope('all')}
-              className={`py-1 px-2 rounded-md text-[11px] font-semibold truncate transition ${
-                effectiveScope === 'all'
-                  ? 'bg-white dark:bg-slate-900 shadow-xs text-[#C2410C] dark:text-[#FB923C]'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Imóvel inteiro ({floors.length} pav.)
-            </button>
+              <button
+                type="button"
+                onClick={() => setScope('active')}
+                className={`py-1 px-2 rounded-md text-[11px] font-semibold truncate transition ${
+                  effectiveScope === 'active'
+                    ? 'bg-white dark:bg-slate-900 shadow-xs text-[#C2410C] dark:text-[#FB923C]'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {activeFloorName}
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope('all')}
+                className={`py-1 px-2 rounded-md text-[11px] font-semibold truncate transition ${
+                  effectiveScope === 'all'
+                    ? 'bg-white dark:bg-slate-900 shadow-xs text-[#C2410C] dark:text-[#FB923C]'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Imóvel inteiro ({floors.length} pav.)
+              </button>
+            </div>
           </div>
-        </div>
+          <SectionDivider />
+        </>
       )}
 
-      {/* Electrical Summary — flat section */}
-      <section className="px-3.5 py-3 space-y-2">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-xs font-bold text-slate-800 dark:text-slate-100">Resumo Elétrico</h2>
-          <span className="font-mono text-xs font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C]">
-            {schedule.totalVA} VA
-          </span>
-        </div>
-        <div className="grid grid-cols-3 pt-1 text-center divide-x divide-slate-200 dark:divide-slate-800">
+      {/* 1. Electrical Summary */}
+      <section className="py-4 space-y-2.5">
+        <SectionHeader
+          title="Resumo Elétrico"
+          infoLines={[
+            'Mostra a potência aparente total (VA) somando todas as cargas com potência definida na planta.',
+            'Contabiliza pontos de iluminação, tomadas/cargas e o comprimento real (curva Bézier) dos eletrodutos traçados.',
+          ]}
+          right={
+            <span className="font-mono text-xs font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C]">
+              {schedule.totalVA} VA
+            </span>
+          }
+        />
+        <div className="px-3.5 grid grid-cols-3 pt-1 text-center divide-x divide-slate-200 dark:divide-slate-800">
           <div className="px-1.5 py-0.5">
             <div className="font-mono font-bold text-sm tabular-nums text-slate-900 dark:text-slate-100">
               {schedule.lights}
@@ -145,27 +237,31 @@ export function SchedulePanel({
         </div>
       </section>
 
-      {/* Circuits Table — full-bleed rows, explicit minimum sizing note */}
-      <section className="py-3 space-y-2">
-        <div className="px-3.5 space-y-0.5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              Circuitos (Quadro)
-            </h2>
-            {highlightedCircuit && onToggleHighlightCircuit && (
+      <SectionDivider />
+
+      {/* 2. Circuits Table */}
+      <section className="py-4 space-y-2.5">
+        <SectionHeader
+          title="Circuitos (Quadro)"
+          subtitle="Disjuntor e bitola mínimos calculados (NBR 5410)"
+          infoLines={[
+            'Agrupa os pontos por código de circuito (C1, C2...). Clique em uma linha para destacar o circuito na planta.',
+            'Use o seletor 127 | 220 para alternar a tensão de cada circuito e recalcular a corrente (I = P / V).',
+            'A coluna "I / Mín." mostra o disjuntor e a bitola mínimos calculados pela NBR 5410 — independente da bitola editada nos eletrodutos.',
+          ]}
+          right={
+            highlightedCircuit && onToggleHighlightCircuit ? (
               <button
                 type="button"
+                aria-label={`Limpar destaque (${highlightedCircuit})`}
                 onClick={() => onToggleHighlightCircuit(null)}
                 className="text-[11px] font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline"
               >
-                Limpar destaque ({highlightedCircuit})
+                Limpar ({highlightedCircuit})
               </button>
-            )}
-          </div>
-          <p className="text-[10px] text-slate-400 dark:text-slate-500">
-            Disjuntor e bitola mínimos calculados (NBR 5410)
-          </p>
-        </div>
+            ) : undefined
+          }
+        />
 
         {circuitKeys.length === 0 ? (
           <div className="px-3.5 py-3 text-center">
@@ -180,10 +276,10 @@ export function SchedulePanel({
           <table className="w-full text-left text-[11px] border-t border-slate-200 dark:border-slate-800">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
               <tr>
-                <th className="py-1.5 pl-3.5 pr-1.5">Circ.</th>
-                <th className="py-1.5 px-1 text-center">V</th>
-                <th className="py-1.5 px-1.5 text-right">Potência</th>
-                <th className="py-1.5 pl-1.5 pr-3.5 text-right" title="Corrente e mínimo calculado (disjuntor / cabo)">
+                <th className="py-1.5 pl-3.5 pr-1">Circ.</th>
+                <th className="py-1.5 px-1 text-center">Tensão (V)</th>
+                <th className="py-1.5 px-1 text-right">Potência</th>
+                <th className="py-1.5 pl-1 pr-3.5 text-right" title="Corrente e mínimo calculado (disjuntor / cabo)">
                   I / Mín.
                 </th>
               </tr>
@@ -192,6 +288,7 @@ export function SchedulePanel({
               {circuitKeys.map((circuitKey) => {
                 const circuit = schedule.circuits[circuitKey];
                 const isHighlighted = highlightedCircuit === circuitKey;
+                const is220 = circuit.voltage === 220;
                 return (
                   <Fragment key={circuitKey}>
                     <tr
@@ -214,7 +311,7 @@ export function SchedulePanel({
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                       }`}
                     >
-                      <td className="py-1.5 pl-3.5 pr-1.5">
+                      <td className="py-2 pl-3.5 pr-1">
                         <div className="font-bold text-[#C2410C] dark:text-[#FB923C]">
                           {circuitKey}
                         </div>
@@ -222,24 +319,41 @@ export function SchedulePanel({
                           {circuit.points} pt{circuit.points === 1 ? '' : 's'}
                         </div>
                       </td>
-                      <td className="py-1.5 px-1 text-center">
+                      <td className="py-2 px-1 text-center">
                         <button
                           type="button"
                           aria-label={`Alternar tensão do circuito ${circuitKey}`}
-                          title="Clique para alternar entre 127V e 220V"
+                          title={`Alternar tensão do circuito ${circuitKey} (atual: ${circuit.voltage}V)`}
                           onClick={(e) => {
                             e.stopPropagation();
                             toggleCircuitVoltage(circuitKey, circuit.voltage);
                           }}
-                          className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-[10px] font-semibold text-slate-700 dark:text-slate-200 transition"
+                          className="inline-flex items-center p-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-[#EA580C]/60 transition"
                         >
-                          {circuit.voltage}V
+                          <span
+                            className={`px-1 py-0.5 rounded text-[9.5px] leading-none transition ${
+                              !is220
+                                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-xs'
+                                : 'text-slate-400 dark:text-slate-500 font-medium'
+                            }`}
+                          >
+                            127
+                          </span>
+                          <span
+                            className={`px-1 py-0.5 rounded text-[9.5px] leading-none transition ${
+                              is220
+                                ? 'bg-white dark:bg-slate-900 text-[#C2410C] dark:text-[#FB923C] font-bold shadow-xs'
+                                : 'text-slate-400 dark:text-slate-500 font-medium'
+                            }`}
+                          >
+                            220
+                          </span>
                         </button>
                       </td>
-                      <td className="py-1.5 px-1.5 text-right text-slate-800 dark:text-slate-200">
+                      <td className="py-2 px-1 text-right text-slate-800 dark:text-slate-200">
                         {circuit.va} VA
                       </td>
-                      <td className="py-1.5 pl-1.5 pr-3.5 text-right">
+                      <td className="py-2 pl-1 pr-3.5 text-right">
                         <div
                           className={
                             circuit.overloadWarning
@@ -258,7 +372,7 @@ export function SchedulePanel({
                       <tr className="border-t-0">
                         <td
                           colSpan={4}
-                          className="px-3.5 pb-1.5 pt-0 font-sans text-[10px] text-amber-700 dark:text-amber-400 leading-snug"
+                          className="px-3.5 pb-2 pt-0 font-sans text-[10px] text-amber-700 dark:text-amber-400 leading-snug"
                         >
                           {circuit.overloadWarning}
                         </td>
@@ -272,169 +386,188 @@ export function SchedulePanel({
         )}
       </section>
 
-      {/* Estimated Cabling */}
+      {/* 3. Estimated Cabling */}
       {schedule.cables.length > 0 && (
-        <section className="py-3 space-y-2">
-          <div className="px-3.5 space-y-0.5">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              Cabeamento Estimado
-            </h2>
-            <p className="text-[10px] text-slate-400 dark:text-slate-500">
-              Conforme bitolas definidas nos eletrodutos
-            </p>
-          </div>
-          <table className="w-full text-left text-[11px] border-t border-slate-200 dark:border-slate-800">
-            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
-              <tr>
-                <th className="py-1.5 pl-3.5 pr-1">Bitola</th>
-                <th className="py-1.5 px-1 text-right" title="Fase">F</th>
-                <th className="py-1.5 px-1 text-right" title="Neutro">N</th>
-                <th className="py-1.5 px-1 text-right" title="Terra">T</th>
-                <th className="py-1.5 px-1 text-right" title="Retorno">R</th>
-                <th className="py-1.5 pl-1 pr-3.5 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 font-mono tabular-nums">
-              {schedule.cables.map((cable) => (
-                <tr key={cable.gauge}>
-                  <td className="py-1.5 pl-3.5 pr-1 font-bold text-[#C2410C] dark:text-[#FB923C]">
-                    {cable.gauge}
-                  </td>
-                  <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
-                    {cable.phaseMeters.toFixed(1)}
-                  </td>
-                  <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
-                    {cable.neutralMeters.toFixed(1)}
-                  </td>
-                  <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
-                    {cable.groundMeters.toFixed(1)}
-                  </td>
-                  <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
-                    {cable.returnMeters.toFixed(1)}
-                  </td>
-                  <td className="py-1.5 pl-1 pr-3.5 text-right font-semibold text-slate-900 dark:text-slate-100">
-                    {cable.totalMeters.toFixed(1)}m
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-
-      {/* NBR 5410 Room Compliance — plain Portuguese, zero badges/cards */}
-      {schedule.roomCompliance.length > 0 && (
-        <section className="py-3 space-y-2">
-          <div className="px-3.5 flex items-center justify-between gap-2">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              Verificação NBR 5410
-            </h2>
-            <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-              {compliantRooms.length}/{schedule.roomCompliance.length} OK
-            </span>
-          </div>
-
-          {pendingRooms.length > 0 && (
-            <ul className="divide-y divide-slate-200/80 dark:divide-slate-800 border-t border-slate-200 dark:border-slate-800 text-[11px]">
-              {pendingRooms.map((entry) => {
-                const missingVA = Math.max(0, entry.requiredLightingVA - entry.installedLightingVA);
-                const missingOutlets = Math.max(0, entry.requiredTugCount - entry.installedTugCount);
-
-                return (
-                  <li key={entry.room} className="px-3.5 py-2 space-y-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                        {entry.room}
-                      </span>
-                      <span className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
-                        {entry.areaM2.toFixed(1).replace('.', ',')} m²
-                      </span>
-                    </div>
-                    <ul className="space-y-0.5 text-[11px] text-amber-700 dark:text-amber-400 leading-snug">
-                      {!entry.lightingOk && (
-                        <li>
-                          Faltam{' '}
-                          <span className="font-mono font-semibold tabular-nums">
-                            {missingVA} VA
-                          </span>{' '}
-                          de iluminação{' '}
-                          <span className="text-slate-500 dark:text-slate-400 font-mono text-[10px]">
-                            ({entry.installedLightingVA} de {entry.requiredLightingVA} VA mín.)
-                          </span>
-                        </li>
-                      )}
-                      {!entry.tugOk && (
-                        <li>
-                          {missingOutlets === 1
-                            ? 'Falta 1 tomada comum'
-                            : `Faltam ${missingOutlets} tomadas comuns`}{' '}
-                          <span className="text-slate-500 dark:text-slate-400 font-mono text-[10px]">
-                            ({entry.installedTugCount} de {entry.requiredTugCount} mín.)
-                          </span>
-                        </li>
-                      )}
-                    </ul>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {compliantRooms.length > 0 && (
-            <div className="px-3.5">
-              <button
-                type="button"
-                onClick={() => setShowCompliantRooms((v) => !v)}
-                className="w-full py-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition"
-              >
-                <span>
-                  {pendingRooms.length === 0
-                    ? `Todos os ${compliantRooms.length} cômodos dentro dos mínimos`
-                    : `${compliantRooms.length} ${compliantRooms.length === 1 ? 'cômodo conforme' : 'cômodos conformes'}`}
-                </span>
-                <span className="text-[10px] font-semibold text-[#C2410C] dark:text-[#FB923C]">
-                  {showCompliantRooms ? 'Ocultar' : 'Detalhes'}
-                </span>
-              </button>
-
-              {showCompliantRooms && (
-                <ul className="mt-1 divide-y divide-slate-100 dark:divide-slate-800/80 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                  {compliantRooms.map((entry) => (
-                    <li key={entry.room} className="py-1.5 flex items-baseline justify-between gap-2">
-                      <span className="text-slate-700 dark:text-slate-200 truncate">
-                        {entry.room}{' '}
-                        <span className="font-mono text-[10px] text-slate-400">
-                          ({entry.areaM2.toFixed(1).replace('.', ',')} m²)
-                        </span>
-                      </span>
-                      <span className="font-mono text-[10px] tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-                        {entry.installedLightingVA} VA | {entry.installedTugCount} tom.
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Bill of Materials — flat 1px-divided list */}
-      <section className="py-3 space-y-2">
-        <div className="px-3.5 flex items-center justify-between">
-          <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-            Lista de Materiais
-          </h2>
-          <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={Boolean(doc.bomByRoom)}
-              onChange={(e) => commit((d) => ({ ...d, bomByRoom: e.target.checked }))}
-              className="rounded accent-[#EA580C]"
+        <>
+          <SectionDivider />
+          <section className="py-4 space-y-2.5">
+            <SectionHeader
+              title="Cabeamento Estimado"
+              subtitle="Conforme bitolas definidas nos eletrodutos"
+              infoLines={[
+                'Calcula a metragem estimada de fios multiplicando o comprimento de cada eletroduto pela quantidade de condutores configurados nele.',
+                'Colunas: F = Fase, N = Neutro, T = Terra, R = Retorno (em metros).',
+                'Agrupado conforme a "Bitola do Fio" definida individualmente em cada eletroduto.',
+              ]}
             />
-            <span>Por cômodo</span>
-          </label>
-        </div>
+            <table className="w-full text-left text-[11px] border-t border-slate-200 dark:border-slate-800">
+              <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                  <th className="py-1.5 pl-3.5 pr-1">Bitola</th>
+                  <th className="py-1.5 px-1 text-right" title="Fase">F</th>
+                  <th className="py-1.5 px-1 text-right" title="Neutro">N</th>
+                  <th className="py-1.5 px-1 text-right" title="Terra">T</th>
+                  <th className="py-1.5 px-1 text-right" title="Retorno">R</th>
+                  <th className="py-1.5 pl-1 pr-3.5 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 font-mono tabular-nums">
+                {schedule.cables.map((cable) => (
+                  <tr key={cable.gauge}>
+                    <td className="py-1.5 pl-3.5 pr-1 font-bold text-[#C2410C] dark:text-[#FB923C]">
+                      {cable.gauge}
+                    </td>
+                    <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
+                      {cable.phaseMeters.toFixed(1)}
+                    </td>
+                    <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
+                      {cable.neutralMeters.toFixed(1)}
+                    </td>
+                    <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
+                      {cable.groundMeters.toFixed(1)}
+                    </td>
+                    <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
+                      {cable.returnMeters.toFixed(1)}
+                    </td>
+                    <td className="py-1.5 pl-1 pr-3.5 text-right font-semibold text-slate-900 dark:text-slate-100">
+                      {cable.totalMeters.toFixed(1)}m
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </>
+      )}
+
+      {/* 4. NBR 5410 Room Compliance */}
+      {schedule.roomCompliance.length > 0 && (
+        <>
+          <SectionDivider />
+          <section className="py-4 space-y-2.5">
+            <SectionHeader
+              title="Verificação NBR 5410"
+              infoLines={[
+                'Compara os pontos instalados em cada cômodo com os mínimos da NBR 5410 a partir da área (m²) informada no rótulo do ambiente.',
+                'Iluminação: mínimo de 100 VA nos primeiros 6 m² + 60 VA a cada 4 m² inteiros excedentes.',
+                'Tomadas comuns (TUG): calculadas pelo perímetro estimado e tipo do ambiente (cozinhas/serviço exigem mais pontos que áreas secas).',
+              ]}
+              right={
+                <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                  {compliantRooms.length}/{schedule.roomCompliance.length} OK
+                </span>
+              }
+            />
+
+            {pendingRooms.length > 0 && (
+              <ul className="divide-y divide-slate-200/80 dark:divide-slate-800 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                {pendingRooms.map((entry) => {
+                  const missingVA = Math.max(0, entry.requiredLightingVA - entry.installedLightingVA);
+                  const missingOutlets = Math.max(0, entry.requiredTugCount - entry.installedTugCount);
+
+                  return (
+                    <li key={entry.room} className="px-3.5 py-2 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                          {entry.room}
+                        </span>
+                        <span className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
+                          {entry.areaM2.toFixed(1).replace('.', ',')} m²
+                        </span>
+                      </div>
+                      <ul className="space-y-0.5 text-[11px] text-amber-700 dark:text-amber-400 leading-snug">
+                        {!entry.lightingOk && (
+                          <li>
+                            Faltam{' '}
+                            <span className="font-mono font-semibold tabular-nums">
+                              {missingVA} VA
+                            </span>{' '}
+                            de iluminação{' '}
+                            <span className="text-slate-500 dark:text-slate-400 font-mono text-[10px]">
+                              ({entry.installedLightingVA} de {entry.requiredLightingVA} VA mín.)
+                            </span>
+                          </li>
+                        )}
+                        {!entry.tugOk && (
+                          <li>
+                            {missingOutlets === 1
+                              ? 'Falta 1 tomada comum'
+                              : `Faltam ${missingOutlets} tomadas comuns`}{' '}
+                            <span className="text-slate-500 dark:text-slate-400 font-mono text-[10px]">
+                              ({entry.installedTugCount} de {entry.requiredTugCount} mín.)
+                            </span>
+                          </li>
+                        )}
+                      </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {compliantRooms.length > 0 && (
+              <div className="px-3.5">
+                <button
+                  type="button"
+                  onClick={() => setShowCompliantRooms((v) => !v)}
+                  className="w-full py-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition"
+                >
+                  <span>
+                    {pendingRooms.length === 0
+                      ? `Todos os ${compliantRooms.length} cômodos dentro dos mínimos`
+                      : `${compliantRooms.length} ${compliantRooms.length === 1 ? 'cômodo conforme' : 'cômodos conformes'}`}
+                  </span>
+                  <span className="text-[10px] font-semibold text-[#C2410C] dark:text-[#FB923C]">
+                    {showCompliantRooms ? 'Ocultar' : 'Detalhes'}
+                  </span>
+                </button>
+
+                {showCompliantRooms && (
+                  <ul className="mt-1 divide-y divide-slate-100 dark:divide-slate-800/80 border-t border-slate-100 dark:border-slate-800 text-[11px]">
+                    {compliantRooms.map((entry) => (
+                      <li key={entry.room} className="py-1.5 flex items-baseline justify-between gap-2">
+                        <span className="text-slate-700 dark:text-slate-200 truncate">
+                          {entry.room}{' '}
+                          <span className="font-mono text-[10px] text-slate-400">
+                            ({entry.areaM2.toFixed(1).replace('.', ',')} m²)
+                          </span>
+                        </span>
+                        <span className="font-mono text-[10px] tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                          {entry.installedLightingVA} VA | {entry.installedTugCount} tom.
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      <SectionDivider />
+
+      {/* 5. Bill of Materials */}
+      <section className="py-4 space-y-2.5">
+        <SectionHeader
+          title="Lista de Materiais"
+          infoLines={[
+            'Quantifica todos os componentes elétricos NBR inseridos na planta.',
+            'Clique em um item para selecionar todos os símbolos correspondentes no desenho.',
+            'Ative "Por cômodo" para agrupar por ambiente e arrastar itens entre cômodos.',
+          ]}
+          right={
+            <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={Boolean(doc.bomByRoom)}
+                onChange={(e) => commit((d) => ({ ...d, bomByRoom: e.target.checked }))}
+                className="rounded accent-[#EA580C]"
+              />
+              <span>Por cômodo</span>
+            </label>
+          }
+        />
 
         {doc.bomByRoom ? (
           visibleRooms.length === 0 ? (
