@@ -1111,7 +1111,14 @@ export function buildScheduleCsvContent(
 
   pushRow('RESUMO ELÉTRICO');
   pushRow('Projeto', doc.projectName || 'Projeto Elétrico');
-  pushRow('Potência Total (VA)', schedule.totalVA);
+  pushRow('Potência Total Aparente (VA)', schedule.totalVA);
+  pushRow('Potência Total Ativa (W)', schedule.totalWatts);
+  pushRow('Fator de Demanda (%)', `${Math.round(schedule.mainSupply.demandFactor * 100)}%`);
+  pushRow('Potência Demandada (VA)', schedule.mainSupply.demandedVA);
+  pushRow(
+    'Padrão de Entrada',
+    `${schedule.mainSupply.supplySystem === 'mono' ? 'Monofásico' : schedule.mainSupply.supplySystem === 'bi' ? 'Bifásico' : 'Trifásico'} | Geral ${schedule.mainSupply.mainBreakerPoles}P ${schedule.mainSupply.mainBreakerAmps}A | Ramal ${schedule.mainSupply.feederGauge}`
+  );
   pushRow('Pontos de Iluminação', schedule.lights);
   pushRow('Pontos de Tomada / Carga', schedule.outlets);
   pushRow('Eletrodutos Horizontais (m)', schedule.conduitHorizontalMeters.toFixed(1).replace('.', ','));
@@ -1134,6 +1141,8 @@ export function buildScheduleCsvContent(
     'Bitola Mínima',
     'Curva',
     'Polos',
+    'Fase',
+    'Potência Ativa (W)',
     'DR (30mA)',
     'Descrição'
   );
@@ -1153,6 +1162,8 @@ export function buildScheduleCsvContent(
         c.suggestedGauge,
         c.curve,
         `${c.poles}P`,
+        c.phase,
+        c.watts,
         c.drProtected ? 'Sim' : 'Não',
         c.description
       );

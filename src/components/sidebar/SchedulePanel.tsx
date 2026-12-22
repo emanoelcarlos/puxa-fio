@@ -1,11 +1,19 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { UNASSIGNED_ROOM } from '../../constants/editor';
 import { useProject } from '../../context/ProjectContext';
-import type { BreakerCurve, BreakerPoles, CircuitMeta, SelectionRef } from '../../types/project';
+import type {
+  BreakerCurve,
+  BreakerPoles,
+  CircuitMeta,
+  CircuitPhaseAssignment,
+  SelectionRef,
+  SupplySystem,
+} from '../../types/project';
 import { getActiveFloorId, getProjectFloors } from '../../utils/floors';
 import {
   computeScheduleAndBom,
   formatConduitSpecLabel,
+  getAllowedPhasesForSystem,
   getBomItemLabel,
   getSymbolRoomName,
   type ScheduleScope,
@@ -221,13 +229,18 @@ export function SchedulePanel({
         <SectionHeader
           title="Resumo Elétrico"
           infoLines={[
-            'Mostra a potência aparente total (VA) somando todas as cargas com potência definida na planta.',
+            `Potência instalada: ${schedule.totalVA} VA aparente / ${schedule.totalWatts} W ativa (FP NBR 5410: 1,0 iluminação/TUE, 0,85 AC/motor, 0,80 TUG).`,
             `Eletrodutos: ${schedule.conduitHorizontalMeters.toFixed(1).replace('.', ',')} m horizontais + ${schedule.conduitVerticalMeters.toFixed(1).replace('.', ',')} m de descidas/subidas (pé-direito ${schedule.ceilingHeightMeters.toFixed(2).replace('.', ',')} m)${schedule.cableMarginPercent > 0 ? ` + ${schedule.cableMarginPercent}% margem técnica` : ''}.`,
           ]}
           right={
-            <span className="font-mono text-xs font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C]">
-              {schedule.totalVA} VA
-            </span>
+            <div className="text-right leading-tight">
+              <div className="font-mono text-xs font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C]">
+                {schedule.totalVA} VA
+              </div>
+              <div className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                {schedule.totalWatts} W
+              </div>
+            </div>
           }
         />
         <div className="px-3.5 grid grid-cols-3 pt-1 text-center divide-x divide-slate-200 dark:divide-slate-800">
@@ -251,6 +264,119 @@ export function SchedulePanel({
           </div>
         </div>
       </section>
+
+      {circuitKeys.length > 0 && (
+        <>
+          <SectionDivider />
+          {/* 1b. Main Supply & Phase Balancing */}
+          <section className="py-4 space-y-2.5">
+            <SectionHeader
+              title="Entrada & Fases"
+              subtitle={`Fd ${Math.round(schedule.mainSupply.demandFactor * 100)}%${schedule.mainSupply.isAutoDemandFactor ? ' (auto)' : ''} | Demanda ${schedule.mainSupply.demandedVA} VA`}
+              infoLines={[
+                'Aplica o fator de demanda residencial sobre a carga instalada para estimar a corrente de projeto, o disjuntor geral e a bitola do ramal de entrada.',
+                'Em sistemas Bifásico e Trifásico, distribui automaticamente os circuitos entre as fases R, S e T (ou use a fase manual em cada circuito) monitorando o desequilíbrio.',
+              ]}
+              right={
+                <div
+                  role="group"
+                  aria-label="Tipo de fornecimento"
+                  className="inline-flex items-center p-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                >
+                  {(
+                    [
+                      ['mono', 'Mono'],
+                      ['bi', 'Bi'],
+                      ['tri', 'Tri'],
+                    ] as Array<[SupplySystem, string]>
+                  ).map(([sys, label]) => {
+                    const active = schedule.mainSupply.supplySystem === sys;
+                    return (
+                      <button
+                        key={sys}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => commit((d) => ({ ...d, supplySystem: sys }))}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none transition ${
+                          active
+                            ? 'bg-white dark:bg-slate-900 text-[#C2410C] dark:text-[#FB923C] shadow-xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              }
+            />
+
+            <div className="px-3.5 grid grid-cols-3 pt-0.5 text-center divide-x divide-slate-200 dark:divide-slate-800">
+              <div className="px-1 py-0.5">
+                <div className="font-mono font-bold text-xs tabular-nums text-slate-900 dark:text-slate-100">
+                  {schedule.mainSupply.designCurrentAmps.toFixed(1)} A
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">I Projeto</div>
+              </div>
+              <div className="px-1 py-0.5">
+                <div className="font-mono font-bold text-xs tabular-nums text-[#C2410C] dark:text-[#FB923C]">
+                  {schedule.mainSupply.mainBreakerPoles}P {schedule.mainSupply.mainBreakerAmps}A
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">Geral mín.</div>
+              </div>
+              <div className="px-1 py-0.5">
+                <div className="font-mono font-bold text-xs tabular-nums text-slate-900 dark:text-slate-100">
+                  {schedule.mainSupply.feederGauge}
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">Ramal</div>
+              </div>
+            </div>
+
+            {schedule.mainSupply.phases.length > 1 && (
+              <div className="px-3.5 pt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-semibold text-slate-500 dark:text-slate-400">
+                    Balanceamento de fases
+                  </span>
+                  <span
+                    className={`font-mono font-semibold tabular-nums ${
+                      schedule.mainSupply.imbalancePercent > 20
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    Desequilíbrio {schedule.mainSupply.imbalancePercent}%
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {(() => {
+                    const maxVa = Math.max(1, ...schedule.mainSupply.phases.map((p) => p.va));
+                    return schedule.mainSupply.phases.map((ph) => {
+                      const pct = Math.round((ph.va / maxVa) * 100);
+                      return (
+                        <div key={ph.phase} className="flex items-center gap-2 text-[10px] font-mono tabular-nums">
+                          <span className="w-3 font-bold text-slate-700 dark:text-slate-200">
+                            {ph.phase}
+                          </span>
+                          <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full bg-[#EA580C]"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="w-16 text-right text-slate-600 dark:text-slate-300">
+                            {ph.va} VA
+                          </span>
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              </div>
+            )}
+          </section>
+        </>
+      )}
 
       <SectionDivider />
 
@@ -367,6 +493,9 @@ export function SchedulePanel({
                           <span>
                             {circuit.poles}P-{circuit.curve}
                           </span>
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {circuit.phase}
+                          </span>
                           {circuit.drProtected && (
                             <span className="font-sans font-semibold text-emerald-700 dark:text-emerald-400">
                               DR
@@ -454,7 +583,7 @@ export function SchedulePanel({
                               className="w-full px-2 py-1 text-[11px] rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C]"
                             />
                           </div>
-                          <div className="grid grid-cols-2 gap-2">
+                          <div className="grid grid-cols-3 gap-1.5">
                             <label className="block">
                               <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
                                 Curva
@@ -467,10 +596,10 @@ export function SchedulePanel({
                                     curve: e.target.value as BreakerCurve,
                                   })
                                 }
-                                className="w-full px-2 py-1 text-[11px] font-mono rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                                className="w-full px-1.5 py-1 text-[11px] font-mono rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
                               >
-                                <option value="B">Curva B (resistiva)</option>
-                                <option value="C">Curva C (indutiva)</option>
+                                <option value="B">B</option>
+                                <option value="C">C</option>
                               </select>
                             </label>
                             <label className="block">
@@ -485,11 +614,37 @@ export function SchedulePanel({
                                     poles: Number(e.target.value) as BreakerPoles,
                                   })
                                 }
-                                className="w-full px-2 py-1 text-[11px] font-mono rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                                className="w-full px-1.5 py-1 text-[11px] font-mono rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
                               >
-                                <option value="1">1P (Monopolar)</option>
-                                <option value="2">2P (Bipolar)</option>
-                                <option value="3">3P (Tripolar)</option>
+                                <option value="1">1P</option>
+                                <option value="2">2P</option>
+                                <option value="3">3P</option>
+                              </select>
+                            </label>
+                            <label className="block">
+                              <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                                Fase
+                              </span>
+                              <select
+                                aria-label={`Fase do circuito ${circuitKey}`}
+                                value={doc.circuitMeta?.[circuitKey]?.phase ?? ''}
+                                onChange={(e) =>
+                                  updateCircuitMeta(circuitKey, {
+                                    phase: (e.target.value || undefined) as
+                                      | CircuitPhaseAssignment
+                                      | undefined,
+                                  })
+                                }
+                                className="w-full px-1.5 py-1 text-[11px] font-mono rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                              >
+                                <option value="">Auto ({circuit.phase})</option>
+                                {getAllowedPhasesForSystem(schedule.mainSupply.supplySystem).map(
+                                  (ph) => (
+                                    <option key={ph} value={ph}>
+                                      {ph}
+                                    </option>
+                                  )
+                                )}
                               </select>
                             </label>
                           </div>

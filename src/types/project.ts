@@ -25,11 +25,17 @@ export type BreakerCurve = 'B' | 'C';
 
 export type BreakerPoles = 1 | 2 | 3;
 
+export type SupplySystem = 'mono' | 'bi' | 'tri';
+
+export type CircuitPhaseAssignment = 'R' | 'S' | 'T' | 'RS' | 'RT' | 'ST' | 'RST';
+
 export interface CircuitMeta {
   description?: string;
   curve?: BreakerCurve;
   poles?: BreakerPoles;
   drProtected?: boolean;
+  phase?: CircuitPhaseAssignment;
+  powerFactor?: number;
 }
 
 export interface LayerVisibility {
@@ -182,6 +188,8 @@ export interface ProjectDocument {
   defaultVoltage: CircuitVoltage;
   circuitVoltages: Record<string, CircuitVoltage>;
   circuitMeta?: Record<string, CircuitMeta>;
+  supplySystem?: SupplySystem;
+  demandFactor?: number;
   ceilingHeightMeters?: number;
   cableMarginPercent?: number;
   layerVisibility: LayerVisibility;

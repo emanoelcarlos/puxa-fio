@@ -11,12 +11,15 @@ import type {
   ConduitFillInfo,
   ConduitSummaryEntry,
   ElectricalAuditIssue,
+  MainSupplySummary,
+  PhaseLoadEntry,
   ProjectSchedule,
   RoomNbrCompliance,
 } from '../types/editor';
 import type {
   BreakerCurve,
   BreakerPoles,
+  CircuitPhaseAssignment,
   CircuitVoltage,
   ConduitDiameterMm,
   ConduitItem,
@@ -24,6 +27,7 @@ import type {
   ProjectDocument,
   RoomTextItem,
   SelectionRef,
+  SupplySystem,
   SymbolItem,
 } from '../types/project';
 import { getProjectFloors } from './floors';
@@ -654,6 +658,50 @@ export function computeElectricalAudit(
   return issues;
 }
 
+export function getDefaultPowerFactorForSymbol(type: string): number {
+  if (type.startsWith('light_') || type === 'outlet_tue') return 1.0;
+  if (type === 'ac_point' || type === 'motor') return 0.85;
+  return 0.8; // NBR 5410 standard FP for TUGs
+}
+
+export function computeAutoDemandFactor(totalVA: number): number {
+  if (totalVA <= 0) return 1.0;
+  if (totalVA <= 2000) return 0.85;
+  if (totalVA <= 5000) return 0.75;
+  if (totalVA <= 8000) return 0.65;
+  if (totalVA <= 12000) return 0.58;
+  return 0.5;
+}
+
+export function getAllowedPhasesForSystem(supplySystem: SupplySystem): CircuitPhaseAssignment[] {
+  if (supplySystem === 'mono') return ['R'];
+  if (supplySystem === 'bi') return ['R', 'S', 'RS'];
+  return ['R', 'S', 'T', 'RS', 'RT', 'ST', 'RST'];
+}
+
+function normalizePhaseForSystem(
+  requested: CircuitPhaseAssignment | undefined,
+  supplySystem: SupplySystem
+): CircuitPhaseAssignment | null {
+  if (!requested) return null;
+  const allowed = getAllowedPhasesForSystem(supplySystem);
+  return allowed.includes(requested) ? requested : null;
+}
+
+function sizeMainBreakerAndFeeder(designCurrentAmps: number): {
+  mainBreakerAmps: number;
+  feederGauge: string;
+} {
+  if (designCurrentAmps <= 32) return { mainBreakerAmps: 32, feederGauge: '6,0mm²' };
+  if (designCurrentAmps <= 40) return { mainBreakerAmps: 40, feederGauge: '6,0mm²' };
+  if (designCurrentAmps <= 50) return { mainBreakerAmps: 50, feederGauge: '10,0mm²' };
+  if (designCurrentAmps <= 63) return { mainBreakerAmps: 63, feederGauge: '16,0mm²' };
+  if (designCurrentAmps <= 70) return { mainBreakerAmps: 70, feederGauge: '16,0mm²' };
+  if (designCurrentAmps <= 80) return { mainBreakerAmps: 80, feederGauge: '25,0mm²' };
+  if (designCurrentAmps <= 100) return { mainBreakerAmps: 100, feederGauge: '25,0mm²' };
+  return { mainBreakerAmps: 125, feederGauge: '35,0mm²' };
+}
+
 export type ScheduleScope = 'active' | 'all';
 
 export function computeScheduleAndBom(
@@ -661,6 +709,7 @@ export function computeScheduleAndBom(
   scope: ScheduleScope = 'active'
 ): ProjectSchedule {
   let totalVA = 0;
+  let totalWatts = 0;
   let lights = 0;
   let outlets = 0;
   const rawCircuits: Record<
@@ -668,6 +717,7 @@ export function computeScheduleAndBom(
     {
       points: number;
       va: number;
+      watts: number;
       hasNonLighting: boolean;
       hasMotorOrAc: boolean;
       hasWetAreaPoint: boolean;
@@ -720,7 +770,10 @@ export function computeScheduleAndBom(
       }
 
       const power = Number(s.power) || 0;
+      const symbolFp = getDefaultPowerFactorForSymbol(s.type);
+      const symbolWatts = power * symbolFp;
       totalVA += power;
+      totalWatts += symbolWatts;
       const isLight = s.type.startsWith('light_');
       const isTug =
         (isOutletSymbol(s.type) && s.type !== 'outlet_tue') || s.type === 'switch_outlet';
@@ -741,6 +794,7 @@ export function computeScheduleAndBom(
           rawCircuits[s.circuit] = {
             points: 0,
             va: 0,
+            watts: 0,
             hasNonLighting: false,
             hasMotorOrAc: false,
             hasWetAreaPoint: false,
@@ -750,6 +804,7 @@ export function computeScheduleAndBom(
         const rc = rawCircuits[s.circuit];
         rc.points += 1;
         rc.va += power;
+        rc.watts += symbolWatts;
         if (!isLight) rc.hasNonLighting = true;
         if (s.type === 'ac_point' || s.type === 'motor') rc.hasMotorOrAc = true;
         if (!isLight && isWetAreaRoom(baseRoom)) rc.hasWetAreaPoint = true;
@@ -759,8 +814,32 @@ export function computeScheduleAndBom(
   }
 
   const defaultVoltage: CircuitVoltage = doc.defaultVoltage === 220 ? 220 : 127;
+  const supplySystem: SupplySystem =
+    doc.supplySystem === 'mono' || doc.supplySystem === 'tri' ? doc.supplySystem : 'bi';
+  const activePhaseNames: Array<'R' | 'S' | 'T'> =
+    supplySystem === 'mono' ? ['R'] : supplySystem === 'bi' ? ['R', 'S'] : ['R', 'S', 'T'];
+
   const circuits: Record<string, CircuitSummary> = {};
-  for (const [key, entry] of Object.entries(rawCircuits)) {
+  const phaseRunningVA: Record<'R' | 'S' | 'T', number> = { R: 0, S: 0, T: 0 };
+
+  // Process circuits sorted by descending VA so automatic phase balancing distributes heavy loads evenly
+  const circuitEntriesSorted = Object.entries(rawCircuits).sort(
+    (a, b) => b[1].va - a[1].va || a[0].localeCompare(b[0])
+  );
+
+  // First account for circuits with explicit manual phase assignments
+  const resolvedPhases: Record<string, CircuitPhaseAssignment> = {};
+  for (const [key, entry] of circuitEntriesSorted) {
+    const manualPhase = normalizePhaseForSystem(doc.circuitMeta?.[key]?.phase, supplySystem);
+    if (manualPhase) {
+      resolvedPhases[key] = manualPhase;
+      const letters = manualPhase.split('') as Array<'R' | 'S' | 'T'>;
+      const share = entry.va / letters.length;
+      for (const ph of letters) phaseRunningVA[ph] += share;
+    }
+  }
+
+  for (const [key, entry] of circuitEntriesSorted) {
     const override = doc.circuitVoltages?.[key];
     const voltage: CircuitVoltage = override === 127 || override === 220 ? override : defaultVoltage;
     const isLightingOnly = !entry.hasNonLighting;
@@ -775,9 +854,52 @@ export function computeScheduleAndBom(
     const requiresDr = entry.hasWetAreaPoint;
     const hasSharedHighPowerTue = entry.points > 1 && entry.maxSinglePointVA / voltage > 10;
 
+    const computedFp = entry.va > 0 ? Math.round((entry.watts / entry.va) * 100) / 100 : 1.0;
+    const powerFactor =
+      typeof meta?.powerFactor === 'number' &&
+      Number.isFinite(meta.powerFactor) &&
+      meta.powerFactor >= 0.5 &&
+      meta.powerFactor <= 1
+        ? meta.powerFactor
+        : computedFp;
+    const watts = Math.round(entry.va * powerFactor);
+
+    let phase: CircuitPhaseAssignment = resolvedPhases[key];
+    if (!phase) {
+      if (supplySystem === 'mono') {
+        phase = 'R';
+      } else if (poles === 3 && supplySystem === 'tri') {
+        phase = 'RST';
+      } else if (voltage === 220) {
+        if (supplySystem === 'bi') {
+          phase = 'RS';
+        } else {
+          // Pick the pair of phases with lowest combined load
+          const pairs: Array<CircuitPhaseAssignment> = ['RS', 'RT', 'ST'];
+          phase = pairs.reduce((best, cand) => {
+            const bestSum = phaseRunningVA[best[0] as 'R' | 'S' | 'T'] + phaseRunningVA[best[1] as 'R' | 'S' | 'T'];
+            const candSum = phaseRunningVA[cand[0] as 'R' | 'S' | 'T'] + phaseRunningVA[cand[1] as 'R' | 'S' | 'T'];
+            return candSum < bestSum ? cand : best;
+          }, 'RS');
+        }
+      } else {
+        // Single-phase 127V circuit -> pick least-loaded active phase
+        phase = activePhaseNames.reduce(
+          (best, cand) => (phaseRunningVA[cand] < phaseRunningVA[best] ? cand : best),
+          activePhaseNames[0]
+        );
+      }
+
+      const letters = phase.split('') as Array<'R' | 'S' | 'T'>;
+      const share = entry.va / letters.length;
+      for (const ph of letters) phaseRunningVA[ph] += share;
+    }
+
     circuits[key] = {
       points: entry.points,
       va: entry.va,
+      watts,
+      powerFactor,
       voltage,
       isLightingOnly,
       description: meta?.description?.trim() || '',
@@ -786,9 +908,84 @@ export function computeScheduleAndBom(
       drProtected,
       requiresDr,
       hasSharedHighPowerTue,
+      phase,
       ...sizing,
     };
   }
+
+  // Recompute total active watts honoring any per-circuit FP override
+  const circuitWattsTotal = Object.values(circuits).reduce((acc, c) => acc + c.watts, 0);
+  const roundedTotalWatts = circuitWattsTotal > 0 ? circuitWattsTotal : Math.round(totalWatts);
+
+  const isAutoDemandFactor = !(
+    typeof doc.demandFactor === 'number' &&
+    Number.isFinite(doc.demandFactor) &&
+    doc.demandFactor >= 0.3 &&
+    doc.demandFactor <= 1
+  );
+  const demandFactor = isAutoDemandFactor
+    ? computeAutoDemandFactor(totalVA)
+    : Math.round((doc.demandFactor as number) * 100) / 100;
+  const demandedVA = Math.round(totalVA * demandFactor);
+  const demandedWatts = Math.round(roundedTotalWatts * demandFactor);
+
+  // Build phase balance summary
+  const phaseMap: Record<'R' | 'S' | 'T', { va: number; watts: number }> = {
+    R: { va: 0, watts: 0 },
+    S: { va: 0, watts: 0 },
+    T: { va: 0, watts: 0 },
+  };
+  for (const c of Object.values(circuits)) {
+    const letters = c.phase.split('') as Array<'R' | 'S' | 'T'>;
+    const vaShare = c.va / letters.length;
+    const wShare = c.watts / letters.length;
+    for (const ph of letters) {
+      phaseMap[ph].va += vaShare;
+      phaseMap[ph].watts += wShare;
+    }
+  }
+
+  const phaseNominalVoltage = supplySystem === 'mono' ? defaultVoltage : 127;
+  const phases: PhaseLoadEntry[] = activePhaseNames.map((ph) => ({
+    phase: ph,
+    va: Math.round(phaseMap[ph].va),
+    watts: Math.round(phaseMap[ph].watts),
+    currentAmps: phaseMap[ph].va / phaseNominalVoltage,
+  }));
+
+  const maxPhaseVA = phases.reduce((m, p) => Math.max(m, p.va), 0);
+  const minPhaseVA = phases.reduce((m, p) => Math.min(m, p.va), Infinity);
+  const avgPhaseVA = phases.length > 0 ? phases.reduce((s, p) => s + p.va, 0) / phases.length : 0;
+  const imbalancePercent =
+    phases.length > 1 && avgPhaseVA > 0
+      ? Math.round(((maxPhaseVA - minPhaseVA) / avgPhaseVA) * 100)
+      : 0;
+
+  const maxPhaseDemandedCurrent = (maxPhaseVA * demandFactor) / phaseNominalVoltage;
+  const systemDemandedCurrent =
+    supplySystem === 'mono'
+      ? demandedVA / defaultVoltage
+      : supplySystem === 'bi'
+        ? demandedVA / 220
+        : demandedVA / (Math.sqrt(3) * 220);
+  const designCurrentAmps = Math.max(systemDemandedCurrent, maxPhaseDemandedCurrent);
+  const { mainBreakerAmps, feederGauge } = sizeMainBreakerAndFeeder(designCurrentAmps);
+  const mainBreakerPoles: 1 | 2 | 3 =
+    supplySystem === 'mono' ? 1 : supplySystem === 'bi' ? 2 : 3;
+
+  const mainSupply: MainSupplySummary = {
+    supplySystem,
+    demandFactor,
+    isAutoDemandFactor,
+    demandedVA,
+    demandedWatts,
+    designCurrentAmps,
+    mainBreakerAmps,
+    mainBreakerPoles,
+    feederGauge,
+    phases,
+    imbalancePercent,
+  };
 
   const ceilingHeightMeters =
     typeof doc.ceilingHeightMeters === 'number' && Number.isFinite(doc.ceilingHeightMeters)
@@ -900,6 +1097,7 @@ export function computeScheduleAndBom(
 
   return {
     totalVA,
+    totalWatts: roundedTotalWatts,
     lights,
     outlets,
     conduitHorizontalMeters,
@@ -908,6 +1106,7 @@ export function computeScheduleAndBom(
     conduitMeters,
     ceilingHeightMeters,
     cableMarginPercent,
+    mainSupply,
     circuits,
     cables,
     conduitBreakdown,

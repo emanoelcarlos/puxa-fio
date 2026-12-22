@@ -330,4 +330,33 @@ describe('SchedulePanel', () => {
     expect(screen.getByText('DR')).toBeInTheDocument();
     expect(screen.queryByText(/Circuito C2 em área molhada sem DR/i)).not.toBeInTheDocument();
   });
+
+  it('switches supply system (Mono / Bi / Tri) and updates phase balancing and main breaker (PF-25)', async () => {
+    const user = userEvent.setup();
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      supplySystem: 'bi' as const,
+      symbols: [
+        normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 0, y: 0, circuit: 'C1', power: 1000 }),
+        normalizeSymbol({ id: 'o1', type: 'outlet_low', x: 60, y: 0, circuit: 'C2', power: 1000 }),
+      ],
+    };
+
+    render(
+      <ProjectProvider initialDoc={doc}>
+        <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('Entrada & Fases')).toBeInTheDocument();
+    expect(screen.getByText('2P 32A')).toBeInTheDocument();
+    expect(screen.getByText('Desequilíbrio 0%')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Tri' }));
+    expect(screen.getByText('3P 32A')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Mono' }));
+    expect(screen.getByText('1P 32A')).toBeInTheDocument();
+    expect(screen.queryByText(/Balanceamento de fases/i)).not.toBeInTheDocument();
+  });
 });

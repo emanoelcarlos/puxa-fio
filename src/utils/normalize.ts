@@ -9,6 +9,7 @@ import type {
   BreakerCurve,
   BreakerPoles,
   CircuitMeta,
+  CircuitPhaseAssignment,
   ConduitDiameterMm,
   ConduitItem,
   ConduitMaterial,
@@ -17,6 +18,7 @@ import type {
   ProjectFloor,
   ReferenceImageItem,
   RoomTextItem,
+  SupplySystem,
   SwitchSectionType,
   SymbolItem,
   WallItem,
@@ -261,6 +263,7 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       if (v === 127 || v === 220) circuitVoltages[k] = v;
     }
   }
+  const validPhases = new Set<CircuitPhaseAssignment>(['R', 'S', 'T', 'RS', 'RT', 'ST', 'RST']);
   const circuitMeta: Record<string, CircuitMeta> = {};
   if (raw.circuitMeta && typeof raw.circuitMeta === 'object') {
     for (const [k, v] of Object.entries(raw.circuitMeta)) {
@@ -270,9 +273,27 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       if (v.curve === 'B' || v.curve === 'C') entry.curve = v.curve as BreakerCurve;
       if (v.poles === 1 || v.poles === 2 || v.poles === 3) entry.poles = v.poles as BreakerPoles;
       if (typeof v.drProtected === 'boolean') entry.drProtected = v.drProtected;
+      if (validPhases.has(v.phase as CircuitPhaseAssignment)) {
+        entry.phase = v.phase as CircuitPhaseAssignment;
+      }
+      if (
+        typeof v.powerFactor === 'number' &&
+        Number.isFinite(v.powerFactor) &&
+        v.powerFactor >= 0.5 &&
+        v.powerFactor <= 1
+      ) {
+        entry.powerFactor = Math.round(v.powerFactor * 100) / 100;
+      }
       circuitMeta[k] = entry;
     }
   }
+  const supplySystem: SupplySystem =
+    raw.supplySystem === 'mono' || raw.supplySystem === 'tri' ? raw.supplySystem : 'bi';
+  const rawDemand = Number(raw.demandFactor);
+  const demandFactor =
+    raw.demandFactor !== undefined && Number.isFinite(rawDemand) && rawDemand >= 0.3 && rawDemand <= 1
+      ? Math.round(rawDemand * 100) / 100
+      : undefined;
 
   const topImages = (raw.images || []).map(normalizeImage);
   const topWalls = (raw.walls || []).map(normalizeWall);
@@ -319,6 +340,8 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       defaultVoltage,
       circuitVoltages,
       circuitMeta,
+      supplySystem,
+      demandFactor,
       ceilingHeightMeters,
       cableMarginPercent,
       layerVisibility: {
@@ -361,6 +384,8 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
     defaultVoltage,
     circuitVoltages,
     circuitMeta,
+    supplySystem,
+    demandFactor,
     ceilingHeightMeters,
     cableMarginPercent,
     layerVisibility: {

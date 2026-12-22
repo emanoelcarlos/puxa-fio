@@ -415,4 +415,40 @@ describe('schedule and BOM utilities', () => {
     });
     expect(withDr.auditIssues.map((i) => i.kind)).not.toContain('missing-dr-wet-area');
   });
+
+  it('computes active watts, demand factor, main breaker/feeder, and R/S/T phase balancing (PF-25)', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      supplySystem: 'tri' as const,
+      circuitVoltages: { C4: 220 as const, C5: 220 as const },
+      symbols: [
+        normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 0, y: 0, circuit: 'C1', power: 1000 }), // FP 1.0 => 1000W
+        normalizeSymbol({ id: 'o1', type: 'outlet_low', x: 60, y: 0, circuit: 'C2', power: 1000 }), // FP 0.8 => 800W
+        normalizeSymbol({ id: 'o2', type: 'outlet_low', x: 120, y: 0, circuit: 'C3', power: 1000 }), // FP 0.8 => 800W
+        normalizeSymbol({ id: 'ac1', type: 'ac_point', x: 180, y: 0, circuit: 'C4', power: 2000 }), // FP 0.85 => 1700W
+        normalizeSymbol({ id: 'sh1', type: 'outlet_tue', x: 240, y: 0, circuit: 'C5', power: 5500 }), // FP 1.0 => 5500W
+      ],
+    };
+
+    const schedule = computeScheduleAndBom(doc);
+    // Total VA = 10500; Total W = 1000 + 800 + 800 + 1700 + 5500 = 9800W
+    expect(schedule.totalVA).toBe(10500);
+    expect(schedule.totalWatts).toBe(9800);
+    // Auto demand factor for 10500VA (<= 12000VA) = 0.58
+    expect(schedule.mainSupply.demandFactor).toBe(0.58);
+    expect(schedule.mainSupply.demandedVA).toBe(Math.round(10500 * 0.58));
+    expect(schedule.mainSupply.mainBreakerPoles).toBe(3);
+    expect(schedule.mainSupply.phases).toHaveLength(3);
+    // Auto-balanced phases should sum to totalVA
+    const phaseSum = schedule.mainSupply.phases.reduce((acc, p) => acc + p.va, 0);
+    expect(phaseSum).toBe(10500);
+    expect(schedule.mainSupply.imbalancePercent).toBeLessThan(35);
+
+    // Switching to monophasic forces all circuits to phase R and 1P main breaker
+    const mono = computeScheduleAndBom({ ...doc, supplySystem: 'mono' });
+    expect(mono.mainSupply.mainBreakerPoles).toBe(1);
+    expect(mono.mainSupply.phases).toHaveLength(1);
+    expect(mono.mainSupply.phases[0]).toMatchObject({ phase: 'R', va: 10500 });
+    expect(mono.mainSupply.mainBreakerAmps).toBeGreaterThanOrEqual(50);
+  });
 });

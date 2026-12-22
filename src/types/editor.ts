@@ -1,12 +1,14 @@
 import type {
   BreakerCurve,
   BreakerPoles,
+  CircuitPhaseAssignment,
   CircuitVoltage,
   ConduitDiameterMm,
   ConduitMaterial,
   ElementKind,
   ProjectDocument,
   SelectionRef,
+  SupplySystem,
 } from './project';
 
 export type EditorTool = 'select' | 'pan' | 'wall' | 'conduit' | 'text' | 'ruler' | 'area';
@@ -97,6 +99,8 @@ export type LayeredItem =
 export interface CircuitSummary {
   points: number;
   va: number;
+  watts: number;
+  powerFactor: number;
   voltage: CircuitVoltage;
   currentAmps: number;
   suggestedBreakerAmps: number;
@@ -109,6 +113,28 @@ export interface CircuitSummary {
   drProtected: boolean;
   requiresDr: boolean;
   hasSharedHighPowerTue: boolean;
+  phase: CircuitPhaseAssignment;
+}
+
+export interface PhaseLoadEntry {
+  phase: 'R' | 'S' | 'T';
+  va: number;
+  watts: number;
+  currentAmps: number;
+}
+
+export interface MainSupplySummary {
+  supplySystem: SupplySystem;
+  demandFactor: number;
+  isAutoDemandFactor: boolean;
+  demandedVA: number;
+  demandedWatts: number;
+  designCurrentAmps: number;
+  mainBreakerAmps: number;
+  mainBreakerPoles: 1 | 2 | 3;
+  feederGauge: string;
+  phases: PhaseLoadEntry[];
+  imbalancePercent: number;
 }
 
 export interface CableSummaryEntry {
@@ -166,6 +192,7 @@ export interface ElectricalAuditIssue {
 
 export interface ProjectSchedule {
   totalVA: number;
+  totalWatts: number;
   lights: number;
   outlets: number;
   conduitHorizontalMeters: number;
@@ -174,6 +201,7 @@ export interface ProjectSchedule {
   conduitMeters: number;
   ceilingHeightMeters: number;
   cableMarginPercent: number;
+  mainSupply: MainSupplySummary;
   circuits: Record<string, CircuitSummary>;
   cables: CableSummaryEntry[];
   conduitBreakdown: ConduitSummaryEntry[];
