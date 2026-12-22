@@ -11,6 +11,10 @@ export type SwitchSectionType = 'simple' | 'parallel' | 'inter' | 'bipolar';
 
 export type ConduitStyle = 'ceiling' | 'wall' | 'apparent';
 
+export type ConduitDiameterMm = 20 | 25 | 32;
+
+export type ConduitMaterial = 'corrugated' | 'rigid';
+
 export type OutletHeight = 'low' | 'mid' | 'high';
 
 export type ElementKind = 'image' | 'wall' | 'conduit' | 'symbol' | 'text';
@@ -97,6 +101,8 @@ export interface ConduitItem {
   cx: number;
   cy: number;
   style: ConduitStyle;
+  material?: ConduitMaterial;
+  diameterMm?: ConduitDiameterMm;
   circuit: string;
   gauge: string;
   wires: ConduitWires;

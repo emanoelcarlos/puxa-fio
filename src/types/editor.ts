@@ -1,4 +1,11 @@
-import type { CircuitVoltage, ElementKind, ProjectDocument, SelectionRef } from './project';
+import type {
+  CircuitVoltage,
+  ConduitDiameterMm,
+  ConduitMaterial,
+  ElementKind,
+  ProjectDocument,
+  SelectionRef,
+} from './project';
 
 export type EditorTool = 'select' | 'pan' | 'wall' | 'conduit' | 'text' | 'ruler' | 'area';
 
@@ -105,6 +112,20 @@ export interface CableSummaryEntry {
   totalMeters: number;
 }
 
+export interface ConduitSummaryEntry {
+  material: ConduitMaterial;
+  diameterMm: ConduitDiameterMm;
+  meters: number;
+}
+
+export interface ConduitFillInfo {
+  totalWires: number;
+  fillPercent: number;
+  maxFillPercent: number;
+  isOverfilled: boolean;
+  recommendedDiameterMm: ConduitDiameterMm;
+}
+
 export interface RoomNbrCompliance {
   room: string;
   areaM2: number;
@@ -129,6 +150,8 @@ export interface ProjectSchedule {
   cableMarginPercent: number;
   circuits: Record<string, CircuitSummary>;
   cables: CableSummaryEntry[];
+  conduitBreakdown: ConduitSummaryEntry[];
+  overfilledConduitIds: string[];
   roomCompliance: RoomNbrCompliance[];
   bom: Record<string, number>;
   bomByRoomMap: Record<string, Record<string, number>>;

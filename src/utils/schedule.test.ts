@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_PROJECT_STATE, PIXELS_PER_METER, UNASSIGNED_ROOM } from '../constants/editor';
 import {
   circuitTagMatches,
+  computeConduitFill,
   computeConduitVerticalMeters,
   computeRoomNbrMinimums,
   computeScheduleAndBom,
+  formatConduitSpecLabel,
   getAutoSymbolRoomName,
   getBomItemLabel,
   getSymbolMountingHeightMeters,
@@ -252,5 +254,55 @@ describe('schedule and BOM utilities', () => {
     // ceilingRun effective = (2.0 + 2.5) * 1.1 = 4.95m; 3 conductors => 14.85m total
     expect(cable25?.phaseMeters).toBeCloseTo(4.95, 3);
     expect(cable25?.totalMeters).toBeCloseTo(14.85, 3);
+  });
+
+  it('computes conduit fill rate per NBR 5410, flags overfilled conduits, and groups breakdown by type/diameter (PF-22)', () => {
+    const okConduit = normalizeConduit({
+      id: 'c_ok',
+      x1: 0,
+      y1: 0,
+      x2: PIXELS_PER_METER * 3,
+      y2: 0,
+      cx: PIXELS_PER_METER * 1.5,
+      cy: 0,
+      material: 'corrugated',
+      diameterMm: 20,
+      gauge: '2,5mm²',
+      wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 }, // 3 wires of 2.5mm² -> ~17% <= 40%
+    });
+
+    const packedConduit = normalizeConduit({
+      id: 'c_packed',
+      x1: 0,
+      y1: 60,
+      x2: PIXELS_PER_METER * 2,
+      y2: 60,
+      cx: PIXELS_PER_METER,
+      cy: 60,
+      material: 'rigid',
+      diameterMm: 20,
+      gauge: '6,0mm²',
+      wires: { phase: 3, neutral: 1, ground: 1, returnW: 0 }, // 5 wires of 6.0mm² in Ø20mm rigid -> >40%
+    });
+
+    const okFill = computeConduitFill(okConduit);
+    expect(okFill.isOverfilled).toBe(false);
+    expect(okFill.maxFillPercent).toBe(40);
+    expect(okFill.fillPercent).toBeLessThan(25);
+
+    const packedFill = computeConduitFill(packedConduit);
+    expect(packedFill.isOverfilled).toBe(true);
+    expect(packedFill.recommendedDiameterMm).toBe(25);
+
+    const schedule = computeScheduleAndBom({
+      ...EMPTY_PROJECT_STATE,
+      cableMarginPercent: 0,
+      conduits: [okConduit, packedConduit],
+    });
+
+    expect(schedule.overfilledConduitIds).toEqual(['c_packed']);
+    expect(schedule.conduitBreakdown).toHaveLength(2);
+    expect(formatConduitSpecLabel('corrugated', 20)).toBe('Eletroduto Corrugado Ø 20 mm (3/4")');
+    expect(formatConduitSpecLabel('rigid', 25)).toBe('Eletroduto Rígido PVC Ø 25 mm (1")');
   });
 });

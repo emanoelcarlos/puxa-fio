@@ -6,7 +6,9 @@ import {
   EMPTY_PROJECT_STATE,
 } from '../constants/editor';
 import type {
+  ConduitDiameterMm,
   ConduitItem,
+  ConduitMaterial,
   ConduitStyle,
   ProjectDocument,
   ProjectFloor,
@@ -159,6 +161,11 @@ export function normalizeConduit(raw: RawConduitInput): ConduitItem {
   const style: ConduitStyle = validStyles.includes(raw.style as ConduitStyle)
     ? (raw.style as ConduitStyle)
     : 'ceiling';
+  const validDiameters: ConduitDiameterMm[] = [20, 25, 32];
+  const diameterMm: ConduitDiameterMm = validDiameters.includes(raw.diameterMm as ConduitDiameterMm)
+    ? (raw.diameterMm as ConduitDiameterMm)
+    : 20;
+  const material: ConduitMaterial = raw.material === 'rigid' ? 'rigid' : 'corrugated';
 
   return {
     id: raw.id || uid('cond'),
@@ -169,6 +176,8 @@ export function normalizeConduit(raw: RawConduitInput): ConduitItem {
     cx: Number(raw.cx) || 0,
     cy: Number(raw.cy) || 0,
     style,
+    material,
+    diameterMm,
     circuit: raw.circuit ?? 'C1',
     gauge: raw.gauge ?? '2.5mm²',
     color: raw.color ?? raw.stroke ?? '',

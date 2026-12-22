@@ -12,7 +12,7 @@ import {
   isLayeredItemVisible,
 } from './geometry';
 import { normalizeSymbol } from './normalize';
-import { computeScheduleAndBom } from './schedule';
+import { computeScheduleAndBom, formatConduitSpecLabel } from './schedule';
 import {
   renderConduitTicksSvg,
   renderSymbolSvgShape,
@@ -1155,6 +1155,18 @@ export function buildScheduleCsvContent(
         c.groundMeters.toFixed(1).replace('.', ','),
         c.returnMeters.toFixed(1).replace('.', ','),
         c.totalMeters.toFixed(1).replace('.', ',')
+      );
+    }
+  }
+
+  if (schedule.conduitBreakdown.length > 0) {
+    pushRow('');
+    pushRow('ELETRODUTOS POR TIPO E DIÂMETRO');
+    pushRow('Especificação', 'Metragem (m)');
+    for (const entry of schedule.conduitBreakdown) {
+      pushRow(
+        formatConduitSpecLabel(entry.material, entry.diameterMm),
+        entry.meters.toFixed(1).replace('.', ',')
       );
     }
   }

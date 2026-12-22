@@ -4,7 +4,9 @@ import { SYMBOL_CATALOG } from '../../constants/symbolCatalog';
 import { useProject } from '../../context/ProjectContext';
 import type { AlignAction, DocumentElementByKind, FlipAxis, LayerDirection } from '../../types/editor';
 import type {
+  ConduitDiameterMm,
   ConduitItem,
+  ConduitMaterial,
   ConduitStyle,
   ConduitWires,
   ElementKind,
@@ -15,7 +17,7 @@ import type {
 } from '../../types/project';
 import { resizeWallLengthMeters } from '../../utils/geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol } from '../../utils/normalize';
-import { getAutoSymbolRoomName } from '../../utils/schedule';
+import { computeConduitFill, getAutoSymbolRoomName } from '../../utils/schedule';
 import {
   AlignBottomIcon,
   AlignCenterHIcon,
@@ -788,6 +790,7 @@ export function PropertiesPanel({
       {singleRef.kind === 'conduit' &&
         (() => {
           const cond = findObj({ kind: 'conduit', id: singleRef.id })!;
+          const fillInfo = computeConduitFill(cond);
           const wireFields: Array<[keyof ConduitWires, string]> = [
             ['phase', 'Fase'],
             ['neutral', 'Neutro'],
@@ -829,6 +832,45 @@ export function PropertiesPanel({
                   />
                 </div>
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="conduit-material" className="block text-[11px] text-slate-500 mb-1">
+                    Tipo de Eletroduto
+                  </label>
+                  <select
+                    id="conduit-material"
+                    value={cond.material || 'corrugated'}
+                    onChange={(e) =>
+                      updateItem('conduit', cond.id, {
+                        material: e.target.value as ConduitMaterial,
+                      })
+                    }
+                    className="w-full px-2 py-1.5 text-xs rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  >
+                    <option value="corrugated">Corrugado</option>
+                    <option value="rigid">Rígido PVC</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="conduit-diameter" className="block text-[11px] text-slate-500 mb-1">
+                    Diâmetro Nominal
+                  </label>
+                  <select
+                    id="conduit-diameter"
+                    value={String(cond.diameterMm || 20)}
+                    onChange={(e) =>
+                      updateItem('conduit', cond.id, {
+                        diameterMm: Number(e.target.value) as ConduitDiameterMm,
+                      })
+                    }
+                    className="w-full px-2 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  >
+                    <option value="20">Ø 20 mm (3/4&quot;)</option>
+                    <option value="25">Ø 25 mm (1&quot;)</option>
+                    <option value="32">Ø 32 mm (1¼&quot;)</option>
+                  </select>
+                </div>
+              </div>
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">Condutores (NBR 5444)</label>
                 <div className="grid grid-cols-4 gap-1.5 text-center">
@@ -838,7 +880,7 @@ export function PropertiesPanel({
                       <input
                         type="number"
                         min="0"
-                        max="6"
+                        max="12"
                         value={cond.wires?.[key] || 0}
                         onChange={(e) =>
                           updateItem('conduit', cond.id, (el) => ({
@@ -850,6 +892,40 @@ export function PropertiesPanel({
                     </label>
                   ))}
                 </div>
+                {fillInfo.totalWires > 0 && (
+                  <div
+                    className={`mt-2 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1 text-[11px] ${
+                      fillInfo.isOverfilled
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Taxa de ocupação</span>
+                      <span className="font-mono font-semibold tabular-nums">
+                        {Math.round(fillInfo.fillPercent)}% / {fillInfo.maxFillPercent}% máx.
+                      </span>
+                    </div>
+                    {fillInfo.isOverfilled && (
+                      <div className="flex items-center justify-between gap-2 text-[10px]">
+                        <span>Acima do limite NBR 5410</span>
+                        {fillInfo.recommendedDiameterMm > (cond.diameterMm || 20) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateItem('conduit', cond.id, {
+                                diameterMm: fillInfo.recommendedDiameterMm,
+                              })
+                            }
+                            className="font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline shrink-0"
+                          >
+                            Usar Ø {fillInfo.recommendedDiameterMm} mm
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
               <LayerOrderControls onChangeLayer={onChangeLayer} />
             </div>

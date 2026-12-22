@@ -22,7 +22,7 @@ import {
   getWallDoorCuts,
   isLayeredItemVisible,
 } from '../utils/geometry';
-import { circuitTagMatches } from '../utils/schedule';
+import { circuitTagMatches, computeConduitFill } from '../utils/schedule';
 import { drawSymbolShape } from './drawSymbols';
 
 function drawGrid(
@@ -180,9 +180,14 @@ function drawConduitItem(
   isDark: boolean
 ): void {
   ctx.save();
-  const strokeColor = selected ? '#EA580C' : item.color || (isDark ? '#38bdf8' : '#0284c7');
+  const fillInfo = computeConduitFill(item);
+  const strokeColor = selected
+    ? '#EA580C'
+    : fillInfo.isOverfilled
+      ? '#d97706'
+      : item.color || (isDark ? '#38bdf8' : '#0284c7');
   ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = selected ? 2.4 : 1.7;
+  ctx.lineWidth = selected ? 2.4 : fillInfo.isOverfilled ? 2.1 : 1.7;
 
   if (item.style === 'wall') ctx.setLineDash([7, 5]);
   else if (item.style === 'apparent') ctx.setLineDash([10, 3, 2, 3]);
@@ -243,13 +248,15 @@ function drawConduitItem(
   }
 
   const labelPos = getConduitLabelPos(item);
-  if (item.circuit && labelPos) {
+  const diameterTag = item.diameterMm && item.diameterMm > 20 ? ` Ø${item.diameterMm}` : '';
+  const displayLabel = item.circuit ? `${item.circuit}${diameterTag}` : diameterTag.trim();
+  if (displayLabel && labelPos) {
     ctx.save();
     ctx.font = '600 9.5px "JetBrains Mono", monospace';
     ctx.fillStyle = strokeColor;
-    ctx.fillText(item.circuit, labelPos.x, labelPos.y);
+    ctx.fillText(displayLabel, labelPos.x, labelPos.y);
     if (selected) {
-      const w = ctx.measureText(item.circuit).width;
+      const w = ctx.measureText(displayLabel).width;
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 2]);

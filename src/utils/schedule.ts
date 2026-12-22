@@ -8,12 +8,16 @@ import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type {
   CableSummaryEntry,
   CircuitSummary,
+  ConduitFillInfo,
+  ConduitSummaryEntry,
   ProjectSchedule,
   RoomNbrCompliance,
 } from '../types/editor';
 import type {
   CircuitVoltage,
+  ConduitDiameterMm,
   ConduitItem,
+  ConduitMaterial,
   ProjectDocument,
   RoomTextItem,
   SymbolItem,
@@ -316,6 +320,100 @@ export function computeConduitVerticalMeters(
   return vertical;
 }
 
+// External cable diameter (mm) for PVC 750V flexible conductors (NBR NM 247-3)
+const WIRE_OUTER_DIAMETER_MM: Array<[number, number]> = [
+  [1.5, 3.0],
+  [2.5, 3.6],
+  [4.0, 4.3],
+  [6.0, 5.0],
+  [10.0, 6.4],
+  [16.0, 7.8],
+];
+
+// Internal conduit diameter (mm) by material and nominal diameter
+const CONDUIT_INTERNAL_DIAMETER_MM: Record<ConduitMaterial, Record<ConduitDiameterMm, number>> = {
+  corrugated: { 20: 15.0, 25: 19.5, 32: 25.5 },
+  rigid: { 20: 16.4, 25: 21.2, 32: 27.6 },
+};
+
+const CONDUIT_DIAMETER_INCHES: Record<ConduitDiameterMm, string> = {
+  20: '3/4"',
+  25: '1"',
+  32: '1¼"',
+};
+
+export function formatConduitSpecLabel(
+  material: ConduitMaterial,
+  diameterMm: ConduitDiameterMm
+): string {
+  const matLabel = material === 'rigid' ? 'Rígido PVC' : 'Corrugado';
+  return `Eletroduto ${matLabel} Ø ${diameterMm} mm (${CONDUIT_DIAMETER_INCHES[diameterMm]})`;
+}
+
+export function getWireExternalAreaMm2(gaugeStr: string | undefined): number {
+  const parsed = parseFloat(String(gaugeStr || '2.5').replace(',', '.'));
+  const gauge = Number.isFinite(parsed) && parsed > 0 ? parsed : 2.5;
+  let outerDiam = 3.6;
+  for (const [g, d] of WIRE_OUTER_DIAMETER_MM) {
+    if (gauge <= g + 0.05) {
+      outerDiam = d;
+      break;
+    }
+    outerDiam = d;
+  }
+  const r = outerDiam / 2;
+  return Math.PI * r * r;
+}
+
+export function computeConduitFill(conduit: ConduitItem): ConduitFillInfo {
+  const phase = Math.max(0, Number(conduit.wires?.phase) || 0);
+  const neutral = Math.max(0, Number(conduit.wires?.neutral) || 0);
+  const ground = Math.max(0, Number(conduit.wires?.ground) || 0);
+  const returnW = Math.max(0, Number(conduit.wires?.returnW) || 0);
+  const totalWires = phase + neutral + ground + returnW;
+
+  const maxFillPercent = totalWires <= 1 ? 53 : totalWires === 2 ? 31 : 40;
+  const material: ConduitMaterial = conduit.material === 'rigid' ? 'rigid' : 'corrugated';
+  const diameterMm: ConduitDiameterMm =
+    conduit.diameterMm === 25 || conduit.diameterMm === 32 ? conduit.diameterMm : 20;
+
+  if (totalWires === 0) {
+    return {
+      totalWires: 0,
+      fillPercent: 0,
+      maxFillPercent,
+      isOverfilled: false,
+      recommendedDiameterMm: diameterMm,
+    };
+  }
+
+  const totalWireArea = totalWires * getWireExternalAreaMm2(conduit.gauge);
+  const areaFor = (d: ConduitDiameterMm) => {
+    const inner = CONDUIT_INTERNAL_DIAMETER_MM[material][d];
+    return Math.PI * (inner / 2) * (inner / 2);
+  };
+
+  const fillPercent = (totalWireArea / areaFor(diameterMm)) * 100;
+  const isOverfilled = fillPercent > maxFillPercent;
+
+  const candidates: ConduitDiameterMm[] = [20, 25, 32];
+  let recommendedDiameterMm: ConduitDiameterMm = 32;
+  for (const cand of candidates) {
+    if ((totalWireArea / areaFor(cand)) * 100 <= maxFillPercent) {
+      recommendedDiameterMm = cand;
+      break;
+    }
+  }
+
+  return {
+    totalWires,
+    fillPercent,
+    maxFillPercent,
+    isOverfilled,
+    recommendedDiameterMm,
+  };
+}
+
 export type ScheduleScope = 'active' | 'all';
 
 export function computeScheduleAndBom(
@@ -428,6 +526,8 @@ export function computeScheduleAndBom(
   let conduitHorizontalMeters = 0;
   let conduitVerticalMeters = 0;
   const cableMap: Record<string, CableSummaryEntry> = {};
+  const conduitSpecMap: Record<string, ConduitSummaryEntry> = {};
+  const overfilledConduitIds: string[] = [];
 
   for (const slice of sourceSlices) {
     const symbolById = new Map(slice.symbols.map((s) => [s.id, s]));
@@ -439,6 +539,18 @@ export function computeScheduleAndBom(
 
       conduitHorizontalMeters += horizM;
       conduitVerticalMeters += vertM;
+
+      const mat: ConduitMaterial = c.material === 'rigid' ? 'rigid' : 'corrugated';
+      const diam: ConduitDiameterMm = c.diameterMm === 25 || c.diameterMm === 32 ? c.diameterMm : 20;
+      const specKey = `${mat}_${diam}`;
+      if (!conduitSpecMap[specKey]) {
+        conduitSpecMap[specKey] = { material: mat, diameterMm: diam, meters: 0 };
+      }
+      conduitSpecMap[specKey].meters += effectiveLenM;
+
+      if (computeConduitFill(c).isOverfilled) {
+        overfilledConduitIds.push(c.id);
+      }
 
       const phase = Math.max(0, Number(c.wires?.phase) || 0);
       const neutral = Math.max(0, Number(c.wires?.neutral) || 0);
@@ -474,6 +586,9 @@ export function computeScheduleAndBom(
   const parseGaugeNum = (g: string) => parseFloat(g.replace(',', '.')) || 999;
   const cables = Object.values(cableMap).sort(
     (a, b) => parseGaugeNum(a.gauge) - parseGaugeNum(b.gauge) || a.gauge.localeCompare(b.gauge)
+  );
+  const conduitBreakdown = Object.values(conduitSpecMap).sort(
+    (a, b) => a.material.localeCompare(b.material) || a.diameterMm - b.diameterMm
   );
 
   const seenRooms = new Set<string>();
@@ -516,6 +631,8 @@ export function computeScheduleAndBom(
     cableMarginPercent,
     circuits,
     cables,
+    conduitBreakdown,
+    overfilledConduitIds,
     roomCompliance,
     bom,
     bomByRoomMap,

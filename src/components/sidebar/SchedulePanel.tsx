@@ -5,6 +5,7 @@ import type { SelectionRef } from '../../types/project';
 import { getActiveFloorId, getProjectFloors } from '../../utils/floors';
 import {
   computeScheduleAndBom,
+  formatConduitSpecLabel,
   getBomItemLabel,
   getSymbolRoomName,
   type ScheduleScope,
@@ -391,8 +392,8 @@ export function SchedulePanel({
         )}
       </section>
 
-      {/* 3. Estimated Cabling */}
-      {schedule.cables.length > 0 && (
+      {/* 3. Estimated Cabling & Conduits */}
+      {(schedule.cables.length > 0 || schedule.conduitBreakdown.length > 0) && (
         <>
           <SectionDivider />
           <section className="py-4 space-y-2.5">
@@ -402,45 +403,87 @@ export function SchedulePanel({
               infoLines={[
                 'Multiplica o comprimento efetivo de cada eletroduto (horizontal + descidas/subidas verticais + margem técnica) pela quantidade de condutores configurados nele.',
                 `Detalhamento atual: ${schedule.conduitHorizontalMeters.toFixed(1).replace('.', ',')} m horizontais + ${schedule.conduitVerticalMeters.toFixed(1).replace('.', ',')} m verticais${schedule.cableMarginPercent > 0 ? ` + ${schedule.cableMarginPercent}% folga` : ''}. Ajuste pé-direito e margem em Configurações.`,
-                'Colunas: F = Fase, N = Neutro, T = Terra, R = Retorno (em metros).',
+                'Colunas: F = Fase, N = Neutro, T = Terra, R = Retorno (em metros). Os eletrodutos abaixo são agrupados por tipo e diâmetro nominal (NBR 5410: ocupação máx. 40% para 3+ fios).',
               ]}
             />
-            <table className="w-full text-left text-[11px] border-t border-slate-200 dark:border-slate-800">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="py-1.5 pl-3.5 pr-1">Bitola</th>
-                  <th className="py-1.5 px-1 text-right" title="Fase">F</th>
-                  <th className="py-1.5 px-1 text-right" title="Neutro">N</th>
-                  <th className="py-1.5 px-1 text-right" title="Terra">T</th>
-                  <th className="py-1.5 px-1 text-right" title="Retorno">R</th>
-                  <th className="py-1.5 pl-1 pr-3.5 text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 font-mono tabular-nums">
-                {schedule.cables.map((cable) => (
-                  <tr key={cable.gauge}>
-                    <td className="py-1.5 pl-3.5 pr-1 font-bold text-[#C2410C] dark:text-[#FB923C]">
-                      {cable.gauge}
-                    </td>
-                    <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
-                      {cable.phaseMeters.toFixed(1)}
-                    </td>
-                    <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
-                      {cable.neutralMeters.toFixed(1)}
-                    </td>
-                    <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
-                      {cable.groundMeters.toFixed(1)}
-                    </td>
-                    <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
-                      {cable.returnMeters.toFixed(1)}
-                    </td>
-                    <td className="py-1.5 pl-1 pr-3.5 text-right font-semibold text-slate-900 dark:text-slate-100">
-                      {cable.totalMeters.toFixed(1)}m
-                    </td>
+            {schedule.cables.length > 0 && (
+              <table className="w-full text-left text-[11px] border-t border-slate-200 dark:border-slate-800">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="py-1.5 pl-3.5 pr-1">Bitola</th>
+                    <th className="py-1.5 px-1 text-right" title="Fase">F</th>
+                    <th className="py-1.5 px-1 text-right" title="Neutro">N</th>
+                    <th className="py-1.5 px-1 text-right" title="Terra">T</th>
+                    <th className="py-1.5 px-1 text-right" title="Retorno">R</th>
+                    <th className="py-1.5 pl-1 pr-3.5 text-right">Total</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 font-mono tabular-nums">
+                  {schedule.cables.map((cable) => (
+                    <tr key={cable.gauge}>
+                      <td className="py-1.5 pl-3.5 pr-1 font-bold text-[#C2410C] dark:text-[#FB923C]">
+                        {cable.gauge}
+                      </td>
+                      <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
+                        {cable.phaseMeters.toFixed(1)}
+                      </td>
+                      <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
+                        {cable.neutralMeters.toFixed(1)}
+                      </td>
+                      <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
+                        {cable.groundMeters.toFixed(1)}
+                      </td>
+                      <td className="py-1.5 px-1 text-right text-slate-600 dark:text-slate-300">
+                        {cable.returnMeters.toFixed(1)}
+                      </td>
+                      <td className="py-1.5 pl-1 pr-3.5 text-right font-semibold text-slate-900 dark:text-slate-100">
+                        {cable.totalMeters.toFixed(1)}m
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+
+            {schedule.conduitBreakdown.length > 0 && (
+              <div className="border-t border-slate-200 dark:border-slate-800 pt-2">
+                <div className="px-3.5 pb-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  <span>Eletrodutos por tipo / Ø</span>
+                  {schedule.overfilledConduitIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (effectiveScope !== 'active') return;
+                        setSelectedItems(
+                          schedule.overfilledConduitIds.map((id) => ({ id, kind: 'conduit' }))
+                        );
+                        showToast(
+                          `${schedule.overfilledConduitIds.length} eletroduto(s) acima da ocupação NBR 5410`
+                        );
+                      }}
+                      className="normal-case tracking-normal font-semibold text-amber-700 dark:text-amber-400 hover:underline"
+                    >
+                      {schedule.overfilledConduitIds.length} acima de 40%
+                    </button>
+                  )}
+                </div>
+                <ul className="divide-y divide-slate-100 dark:divide-slate-800/80 text-[11px]">
+                  {schedule.conduitBreakdown.map((entry) => (
+                    <li
+                      key={`${entry.material}_${entry.diameterMm}`}
+                      className="px-3.5 py-1.5 flex items-center justify-between gap-2"
+                    >
+                      <span className="text-slate-700 dark:text-slate-200 truncate">
+                        {formatConduitSpecLabel(entry.material, entry.diameterMm)}
+                      </span>
+                      <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100 shrink-0">
+                        {entry.meters.toFixed(1).replace('.', ',')} m
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
         </>
       )}

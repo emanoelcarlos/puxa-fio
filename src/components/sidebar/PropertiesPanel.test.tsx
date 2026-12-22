@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_PROJECT_STATE } from '../../constants/editor';
 import { ProjectProvider } from '../../context/ProjectContext';
-import { normalizeSymbol, normalizeWall } from '../../utils/normalize';
+import { normalizeConduit, normalizeSymbol, normalizeWall } from '../../utils/normalize';
 import { loadProjectLibrary } from '../../utils/projectStorage';
 import { PropertiesPanel } from './PropertiesPanel';
 
@@ -276,5 +276,46 @@ describe('PropertiesPanel', () => {
       const lib = await loadProjectLibrary();
       expect(lib.projects[0].doc.symbols[0].locked).toBe(false);
     });
+  });
+
+  it('edits conduit material and nominal diameter and offers 1-click upgrade when overfilled (PF-22)', async () => {
+    const user = userEvent.setup();
+    const conduit = normalizeConduit({
+      id: 'c1',
+      x1: 0,
+      y1: 0,
+      x2: 120,
+      y2: 0,
+      cx: 60,
+      cy: 0,
+      material: 'corrugated',
+      diameterMm: 20,
+      gauge: '6,0mm²',
+      wires: { phase: 3, neutral: 1, ground: 1, returnW: 0 },
+    });
+
+    render(
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE, conduits: [conduit] }}>
+        <PropertiesPanel
+          selectedItems={[{ id: 'c1', kind: 'conduit' }]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('Acima do limite NBR 5410')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Tipo de Eletroduto'), 'rigid');
+    await user.click(screen.getByRole('button', { name: 'Usar Ø 25 mm' }));
+
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.conduits[0].material).toBe('rigid');
+      expect(lib.projects[0].doc.conduits[0].diameterMm).toBe(25);
+    });
+    expect(screen.queryByText('Acima do limite NBR 5410')).not.toBeInTheDocument();
   });
 });
