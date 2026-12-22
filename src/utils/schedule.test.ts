@@ -305,4 +305,66 @@ describe('schedule and BOM utilities', () => {
     expect(formatConduitSpecLabel('corrugated', 20)).toBe('Eletroduto Corrugado Ø 20 mm (3/4")');
     expect(formatConduitSpecLabel('rigid', 25)).toBe('Eletroduto Rígido PVC Ø 25 mm (1")');
   });
+
+  it('audits orphan switch/light commands, undersized conduit gauge, and unconnected points (PF-23)', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      symbols: [
+        normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 0, y: 0, circuit: 'C1', power: 100, command: 'a' }),
+        normalizeSymbol({ id: 'l_orphan', type: 'light_ceiling', x: 60, y: 0, circuit: 'C1', power: 100, command: 'z' }),
+        normalizeSymbol({ id: 'sw_ok', type: 'switch_simple', x: 0, y: 120, circuit: 'C1', command: 'a' }),
+        normalizeSymbol({ id: 'sw_orphan', type: 'switch_simple', x: 200, y: 200, circuit: 'C1', command: 'x' }),
+        normalizeSymbol({ id: 'o1', type: 'outlet_low', x: 120, y: 0, circuit: 'C2', power: 600 }),
+      ],
+      conduits: [
+        normalizeConduit({
+          id: 'c_ok',
+          x1: 0,
+          y1: 0,
+          x2: 0,
+          y2: 120,
+          cx: 0,
+          cy: 60,
+          circuit: 'C1',
+          gauge: '1,5mm²',
+          startSymbolId: 'l1',
+          endSymbolId: 'sw_ok',
+          wires: { phase: 1, neutral: 0, ground: 0, returnW: 1 },
+        }),
+        normalizeConduit({
+          id: 'c_undersized',
+          x1: 0,
+          y1: 0,
+          x2: 120,
+          y2: 0,
+          cx: 60,
+          cy: 0,
+          circuit: 'C2', // C2 requires min 2,5mm²
+          gauge: '1,5mm²',
+          startSymbolId: 'l1',
+          endSymbolId: 'o1',
+          wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 },
+        }),
+      ],
+    };
+
+    const schedule = computeScheduleAndBom(doc);
+    const kinds = schedule.auditIssues.map((i) => i.kind);
+    expect(kinds).toContain('orphan-switch-command');
+    expect(kinds).toContain('orphan-light-command');
+    expect(kinds).toContain('conduit-gauge-undersized');
+    expect(kinds).toContain('unconnected-point');
+
+    const gaugeIssue = schedule.auditIssues.find((i) => i.kind === 'conduit-gauge-undersized');
+    expect(gaugeIssue?.severity).toBe('error');
+    expect(gaugeIssue?.targets).toEqual([{ id: 'c_undersized', kind: 'conduit' }]);
+
+    const unconnectedIssue = schedule.auditIssues.find((i) => i.kind === 'unconnected-point');
+    expect(unconnectedIssue?.targets).toEqual(
+      expect.arrayContaining([
+        { id: 'l_orphan', kind: 'symbol' },
+        { id: 'sw_orphan', kind: 'symbol' },
+      ])
+    );
+  });
 });

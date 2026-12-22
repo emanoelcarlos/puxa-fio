@@ -10,6 +10,7 @@ import type {
   CircuitSummary,
   ConduitFillInfo,
   ConduitSummaryEntry,
+  ElectricalAuditIssue,
   ProjectSchedule,
   RoomNbrCompliance,
 } from '../types/editor';
@@ -20,6 +21,7 @@ import type {
   ConduitMaterial,
   ProjectDocument,
   RoomTextItem,
+  SelectionRef,
   SymbolItem,
 } from '../types/project';
 import { getProjectFloors } from './floors';
@@ -414,6 +416,202 @@ export function computeConduitFill(conduit: ConduitItem): ConduitFillInfo {
   };
 }
 
+function parseCommandTokens(command: string | undefined): string[] {
+  if (!command) return [];
+  return command
+    .toLowerCase()
+    .split(/[,;/\s]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+
+function parseCircuitTokens(circuit: string | undefined): string[] {
+  if (!circuit) return [];
+  return circuit
+    .toUpperCase()
+    .split(/[/,;\s]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+
+function parseGaugeMm2(gauge: string | undefined): number {
+  const n = parseFloat(String(gauge || '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+const CONTROL_SYMBOL_TYPES = new Set([
+  'sensor_presence',
+  'dimmer',
+  'push_minuteria',
+]);
+
+function isSwitchOrControlSymbol(type: string): boolean {
+  return isMultiSwitchSymbol(type) || CONTROL_SYMBOL_TYPES.has(type);
+}
+
+function isConnectablePointSymbol(symbol: SymbolItem): boolean {
+  const meta = SYMBOL_CATALOG[symbol.type];
+  if (!meta || meta.isArch || meta.category === 'protection') return false;
+  if (
+    symbol.type === 'qdc' ||
+    symbol.type === 'qdc_aparente' ||
+    symbol.type === 'qglf_embutido' ||
+    symbol.type === 'qglf_aparente' ||
+    symbol.type === 'meter_kwh'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function computeElectricalAudit(
+  slices: Array<{
+    prefix: string;
+    symbols: SymbolItem[];
+    conduits: ConduitItem[];
+  }>,
+  circuits: Record<string, CircuitSummary>
+): ElectricalAuditIssue[] {
+  const issues: ElectricalAuditIssue[] = [];
+
+  for (let si = 0; si < slices.length; si++) {
+    const slice = slices[si];
+    const floorTag = slice.prefix ? slice.prefix.replace(/\s*—\s*$/, '') : '';
+    const floorPrefix = floorTag ? `[${floorTag}] ` : '';
+
+    // 1. Switch <-> Light command cross-check
+    const lightCmdMap = new Map<string, SelectionRef[]>();
+    const switchCmdMap = new Map<string, SelectionRef[]>();
+
+    for (const s of slice.symbols) {
+      const tokens = parseCommandTokens(s.command);
+      if (tokens.length === 0) continue;
+      if (s.type.startsWith('light_')) {
+        for (const tok of tokens) {
+          const list = lightCmdMap.get(tok) || [];
+          list.push({ id: s.id, kind: 'symbol' });
+          lightCmdMap.set(tok, list);
+        }
+      } else if (isSwitchOrControlSymbol(s.type)) {
+        for (const tok of tokens) {
+          const list = switchCmdMap.get(tok) || [];
+          list.push({ id: s.id, kind: 'symbol' });
+          switchCmdMap.set(tok, list);
+        }
+      }
+    }
+
+    for (const [tok, refs] of switchCmdMap.entries()) {
+      if (!lightCmdMap.has(tok)) {
+        issues.push({
+          id: `orphan_sw_${si}_${tok}`,
+          kind: 'orphan-switch-command',
+          severity: 'warning',
+          title: `${floorPrefix}Comando "${tok}" sem luminária`,
+          detail: `${refs.length === 1 ? '1 interruptor' : `${refs.length} interruptores`} sem ponto de luz correspondente`,
+          targets: refs,
+        });
+      }
+    }
+
+    for (const [tok, refs] of lightCmdMap.entries()) {
+      if (!switchCmdMap.has(tok)) {
+        issues.push({
+          id: `orphan_lt_${si}_${tok}`,
+          kind: 'orphan-light-command',
+          severity: 'warning',
+          title: `${floorPrefix}Luminária "${tok}" sem interruptor`,
+          detail: `${refs.length === 1 ? '1 ponto de luz' : `${refs.length} pontos de luz`} sem comando associado`,
+          targets: refs,
+        });
+      }
+    }
+
+    // 2. Conduit wire gauge smaller than circuit minimum & overfill check
+    for (const c of slice.conduits) {
+      const conduitGaugeNum = parseGaugeMm2(c.gauge);
+      if (conduitGaugeNum > 0) {
+        const circuitTokens = parseCircuitTokens(c.circuit);
+        let requiredGaugeNum = 0;
+        let requiredGaugeLabel = '';
+        let culpritCircuit = '';
+
+        for (const ck of circuitTokens) {
+          const summary = circuits[ck];
+          if (!summary) continue;
+          const minNum = parseGaugeMm2(summary.suggestedGauge);
+          if (minNum > requiredGaugeNum) {
+            requiredGaugeNum = minNum;
+            requiredGaugeLabel = summary.suggestedGauge;
+            culpritCircuit = ck;
+          }
+        }
+
+        if (requiredGaugeNum > 0 && conduitGaugeNum + 0.01 < requiredGaugeNum) {
+          const normGauge = String(c.gauge || '').replace('.', ',');
+          issues.push({
+            id: `gauge_${si}_${c.id}`,
+            kind: 'conduit-gauge-undersized',
+            severity: 'error',
+            title: `${floorPrefix}Bitola abaixo do mínimo (${culpritCircuit})`,
+            detail: `Eletroduto em ${normGauge} — ${culpritCircuit} exige mín. ${requiredGaugeLabel}`,
+            targets: [{ id: c.id, kind: 'conduit' }],
+          });
+        }
+      }
+
+      const fill = computeConduitFill(c);
+      if (fill.isOverfilled) {
+        issues.push({
+          id: `fill_${si}_${c.id}`,
+          kind: 'conduit-overfilled',
+          severity: 'warning',
+          title: `${floorPrefix}Eletroduto acima de ${fill.maxFillPercent}% (${c.circuit || 'trecho'})`,
+          detail: `Ocupação ${Math.round(fill.fillPercent)}% em Ø ${c.diameterMm || 20} mm — sug. Ø ${fill.recommendedDiameterMm} mm`,
+          targets: [{ id: c.id, kind: 'conduit' }],
+        });
+      }
+    }
+
+    // 3. Unconnected electrical points (only when floor has routed conduits)
+    if (slice.conduits.length > 0) {
+      const connectedIds = new Set<string>();
+      for (const c of slice.conduits) {
+        if (c.startSymbolId) connectedIds.add(c.startSymbolId);
+        if (c.endSymbolId) connectedIds.add(c.endSymbolId);
+      }
+
+      const unconnected: SelectionRef[] = [];
+      for (const s of slice.symbols) {
+        if (!isConnectablePointSymbol(s)) continue;
+        if (connectedIds.has(s.id)) continue;
+
+        const isNearEndpoint = slice.conduits.some(
+          (c) =>
+            Math.hypot(s.x - c.x1, s.y - c.y1) <= ENDPOINT_SNAP_TOLERANCE_PX ||
+            Math.hypot(s.x - c.x2, s.y - c.y2) <= ENDPOINT_SNAP_TOLERANCE_PX
+        );
+        if (!isNearEndpoint) {
+          unconnected.push({ id: s.id, kind: 'symbol' });
+        }
+      }
+
+      if (unconnected.length > 0) {
+        issues.push({
+          id: `unconnected_${si}`,
+          kind: 'unconnected-point',
+          severity: 'warning',
+          title: `${floorPrefix}${unconnected.length} ${unconnected.length === 1 ? 'ponto sem eletroduto' : 'pontos sem eletroduto'}`,
+          detail: 'Clique para selecionar pontos desconectados na planta',
+          targets: unconnected,
+        });
+      }
+    }
+  }
+
+  return issues;
+}
+
 export type ScheduleScope = 'active' | 'all';
 
 export function computeScheduleAndBom(
@@ -619,6 +817,8 @@ export function computeScheduleAndBom(
     }
   }
 
+  const auditIssues = computeElectricalAudit(sourceSlices, circuits);
+
   return {
     totalVA,
     lights,
@@ -633,6 +833,7 @@ export function computeScheduleAndBom(
     cables,
     conduitBreakdown,
     overfilledConduitIds,
+    auditIssues,
     roomCompliance,
     bom,
     bomByRoomMap,

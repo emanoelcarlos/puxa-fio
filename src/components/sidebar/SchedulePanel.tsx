@@ -488,7 +488,80 @@ export function SchedulePanel({
         </>
       )}
 
-      {/* 4. NBR 5410 Room Compliance */}
+      {/* 4. Electrical Audit */}
+      {(schedule.auditIssues.length > 0 || schedule.lights > 0 || schedule.outlets > 0) && (
+        <>
+          <SectionDivider />
+          <section className="py-4 space-y-2.5">
+            <SectionHeader
+              title="Auditoria Elétrica"
+              infoLines={[
+                'Verifica automaticamente inconsistências no projeto: comandos de interruptor sem luminária (ou vice-versa), eletrodutos com bitola menor que o mínimo do circuito, taxa de ocupação acima da NBR 5410 e pontos sem eletroduto.',
+                'Clique em qualquer item para selecionar os elementos afetados na planta.',
+              ]}
+              right={
+                <span
+                  className={`font-mono text-[11px] font-semibold tabular-nums ${
+                    schedule.auditIssues.some((i) => i.severity === 'error')
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : schedule.auditIssues.length > 0
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
+                  {schedule.auditIssues.length === 0
+                    ? 'Sem alertas'
+                    : `${schedule.auditIssues.length} ${schedule.auditIssues.length === 1 ? 'alerta' : 'alertas'}`}
+                </span>
+              }
+            />
+
+            {schedule.auditIssues.length === 0 ? (
+              <p className="px-3.5 text-[11px] text-slate-500 dark:text-slate-400">
+                Nenhuma inconsistência detectada entre comandos, bitolas e conexões.
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-200/80 dark:divide-slate-800 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                {schedule.auditIssues.map((issue) => (
+                  <li key={issue.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (effectiveScope !== 'active') {
+                          showToast('Selecione o pavimento específico para destacar os elementos');
+                          return;
+                        }
+                        setSelectedItems(issue.targets);
+                        showToast(`${issue.targets.length} elemento(s) selecionado(s)`);
+                      }}
+                      className={`w-full text-left px-3.5 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/50 border-l-2 ${
+                        issue.severity === 'error'
+                          ? 'border-l-rose-500'
+                          : 'border-l-amber-500'
+                      }`}
+                    >
+                      <div
+                        className={`font-semibold leading-snug ${
+                          issue.severity === 'error'
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : 'text-amber-700 dark:text-amber-400'
+                        }`}
+                      >
+                        {issue.title}
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                        {issue.detail}
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+
+      {/* 5. NBR 5410 Room Compliance */}
       {schedule.roomCompliance.length > 0 && (
         <>
           <SectionDivider />

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_PROJECT_STATE } from '../../constants/editor';
 import { ProjectProvider } from '../../context/ProjectContext';
-import { normalizeSymbol, normalizeText } from '../../utils/normalize';
+import { normalizeConduit, normalizeSymbol, normalizeText } from '../../utils/normalize';
 import { SchedulePanel } from './SchedulePanel';
 
 describe('SchedulePanel', () => {
@@ -253,5 +253,50 @@ describe('SchedulePanel', () => {
     expect(
       screen.queryByRole('dialog', { name: 'Explicação: Circuitos (Quadro)' })
     ).not.toBeInTheDocument();
+  });
+
+  it('lists electrical audit issues and selects offending elements on click (PF-23)', async () => {
+    const user = userEvent.setup();
+    const setSelectedItems = vi.fn();
+    const showToast = vi.fn();
+
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      symbols: [
+        normalizeSymbol({ id: 'o1', type: 'outlet_low', x: 100, y: 0, circuit: 'C2', power: 600 }),
+        normalizeSymbol({ id: 'sw1', type: 'switch_simple', x: 0, y: 0, circuit: 'C1', command: 'k' }),
+      ],
+      conduits: [
+        normalizeConduit({
+          id: 'c_bad',
+          x1: 0,
+          y1: 0,
+          x2: 100,
+          y2: 0,
+          cx: 50,
+          cy: 0,
+          circuit: 'C2',
+          gauge: '1,5mm²',
+          startSymbolId: 'sw1',
+          endSymbolId: 'o1',
+          wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 },
+        }),
+      ],
+    };
+
+    render(
+      <ProjectProvider initialDoc={doc}>
+        <SchedulePanel setSelectedItems={setSelectedItems} showToast={showToast} />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('Auditoria Elétrica')).toBeInTheDocument();
+    const gaugeBtn = screen.getByRole('button', { name: /Bitola abaixo do mínimo \(C2\)/i });
+    await user.click(gaugeBtn);
+    expect(setSelectedItems).toHaveBeenCalledWith([{ id: 'c_bad', kind: 'conduit' }]);
+
+    const cmdBtn = screen.getByRole('button', { name: /Comando "k" sem luminária/i });
+    await user.click(cmdBtn);
+    expect(setSelectedItems).toHaveBeenCalledWith([{ id: 'sw1', kind: 'symbol' }]);
   });
 });

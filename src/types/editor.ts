@@ -138,6 +138,22 @@ export interface RoomNbrCompliance {
   isCompliant: boolean;
 }
 
+export type AuditIssueKind =
+  | 'orphan-switch-command'
+  | 'orphan-light-command'
+  | 'conduit-gauge-undersized'
+  | 'conduit-overfilled'
+  | 'unconnected-point';
+
+export interface ElectricalAuditIssue {
+  id: string;
+  kind: AuditIssueKind;
+  severity: 'warning' | 'error';
+  title: string;
+  detail: string;
+  targets: SelectionRef[];
+}
+
 export interface ProjectSchedule {
   totalVA: number;
   lights: number;
@@ -152,6 +168,7 @@ export interface ProjectSchedule {
   cables: CableSummaryEntry[];
   conduitBreakdown: ConduitSummaryEntry[];
   overfilledConduitIds: string[];
+  auditIssues: ElectricalAuditIssue[];
   roomCompliance: RoomNbrCompliance[];
   bom: Record<string, number>;
   bomByRoomMap: Record<string, Record<string, number>>;
