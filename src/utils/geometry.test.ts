@@ -3,7 +3,10 @@ import { EMPTY_PROJECT_STATE, PIXELS_PER_METER } from '../constants/editor';
 import type { WallItem } from '../types/project';
 import {
   calibrateReferenceImageScale,
+  computePolygonAreaM2,
+  computePolygonPerimeterM,
   constrainToOrthoAngle,
+  createRectPolygon,
   distToSegment,
   expandSelectionWithGroups,
   findNearestElectricalSymbol,
@@ -17,6 +20,7 @@ import {
   hitTestAnyConduitLabel,
   hitTestElements,
   hitTestSelectedHandle,
+  isPointInPolygon,
   resizeWallLengthMeters,
   selectElementsInRect,
   snapPointToGrid,
@@ -456,5 +460,18 @@ describe('geometry utilities', () => {
     expect(
       hitTestSelectedHandle(doc, [{ id: 'c_locked', kind: 'conduit' }], { x: 160, y: 150 })
     ).toBeNull();
+  });
+
+  it('computes polygon area, perimeter, and point-in-polygon containment with wall tolerance (PF-26)', () => {
+    const poly = createRectPolygon(180, 120, 4, 3);
+    expect(computePolygonAreaM2(poly)).toBeCloseTo(12, 3);
+    expect(computePolygonPerimeterM(poly)).toBeCloseTo(14, 3);
+
+    // Center inside
+    expect(isPointInPolygon(180, 120, poly)).toBe(true);
+    // Slightly outside wall boundary within 14px tolerance (e.g. outlet mounted on wall edge)
+    expect(isPointInPolygon(180 + 2 * PIXELS_PER_METER + 5, 120, poly)).toBe(true);
+    // Clearly outside
+    expect(isPointInPolygon(180 + 2 * PIXELS_PER_METER + 40, 120, poly)).toBe(false);
   });
 });

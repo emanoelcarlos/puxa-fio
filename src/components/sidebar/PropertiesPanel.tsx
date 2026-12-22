@@ -15,7 +15,12 @@ import type {
   SymbolItem,
   WallItem,
 } from '../../types/project';
-import { resizeWallLengthMeters } from '../../utils/geometry';
+import {
+  computePolygonAreaM2,
+  computePolygonPerimeterM,
+  createRectPolygon,
+  resizeWallLengthMeters,
+} from '../../utils/geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol } from '../../utils/normalize';
 import { computeConduitFill, getAutoSymbolRoomName } from '../../utils/schedule';
 import {
@@ -762,6 +767,10 @@ export function PropertiesPanel({
       {singleRef.kind === 'text' &&
         (() => {
           const textItem = findObj({ kind: 'text', id: singleRef.id })!;
+          const hasPoly = Array.isArray(textItem.polygon) && textItem.polygon.length >= 3;
+          const polyArea = hasPoly ? computePolygonAreaM2(textItem.polygon!) : null;
+          const polyPerim = hasPoly ? computePolygonPerimeterM(textItem.polygon!) : null;
+
           return (
             <div className="space-y-2.5">
               <div>
@@ -773,15 +782,84 @@ export function PropertiesPanel({
                   className="w-full px-2.5 py-1.5 text-xs font-semibold uppercase rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Área / Observação</label>
-                <input
-                  type="text"
-                  value={textItem.area || ''}
-                  onChange={(e) => updateItem('text', textItem.id, { area: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-                />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Área / Obs.</label>
+                  <input
+                    type="text"
+                    value={textItem.area || ''}
+                    onChange={(e) => updateItem('text', textItem.id, { area: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="room-perimeter-m" className="block text-[11px] text-slate-500 mb-1">
+                    Perímetro (m)
+                  </label>
+                  <input
+                    id="room-perimeter-m"
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    placeholder="Auto"
+                    value={
+                      hasPoly && polyPerim
+                        ? polyPerim.toFixed(1)
+                        : textItem.perimeterMeters !== undefined
+                          ? String(textItem.perimeterMeters)
+                          : ''
+                    }
+                    disabled={hasPoly}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      updateItem('text', textItem.id, {
+                        perimeterMeters: Number.isFinite(val) && val > 0 ? val : undefined,
+                      });
+                    }}
+                    className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 disabled:opacity-70"
+                  />
+                </div>
               </div>
+
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    Polígono do Cômodo
+                  </span>
+                  {hasPoly && polyArea ? (
+                    <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                      {polyArea.toFixed(1).replace('.', ',')} m² | {polyPerim?.toFixed(1).replace('.', ',')} m
+                    </span>
+                  ) : null}
+                </div>
+                {hasPoly ? (
+                  <button
+                    type="button"
+                    onClick={() => updateItem('text', textItem.id, { polygon: undefined })}
+                    className="w-full py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-rose-400 hover:text-rose-600 text-xs font-medium transition"
+                  >
+                    Remover contorno do cômodo
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const poly = createRectPolygon(textItem.x, textItem.y, 4, 3);
+                      const a = computePolygonAreaM2(poly);
+                      const p = computePolygonPerimeterM(poly);
+                      updateItem('text', textItem.id, {
+                        polygon: poly,
+                        area: `${a.toFixed(1).replace('.', ',')} m²`,
+                        perimeterMeters: Math.round(p * 100) / 100,
+                      });
+                    }}
+                    className="w-full py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#EA580C] hover:text-[#C2410C] dark:hover:text-[#FB923C] text-xs font-semibold transition"
+                  >
+                    Criar polígono (4m × 3m)
+                  </button>
+                )}
+              </div>
+
               <LayerOrderControls onChangeLayer={onChangeLayer} />
             </div>
           );

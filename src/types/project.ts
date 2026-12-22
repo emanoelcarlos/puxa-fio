@@ -138,6 +138,8 @@ export interface RoomTextItem {
   y: number;
   label: string;
   area: string;
+  perimeterMeters?: number;
+  polygon?: Array<{ x: number; y: number }>;
   color: string;
   fontSize: number;
   fontWeight: string;

@@ -925,3 +925,74 @@ export function selectElementsInRect(
 export function formatMeters(meters: number, decimals = 2): string {
   return meters.toFixed(decimals);
 }
+
+export function computePolygonAreaM2(polygon: Point2D[]): number {
+  if (!Array.isArray(polygon) || polygon.length < 3) return 0;
+  let sum = 0;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  const areaPx2 = Math.abs(sum) / 2;
+  return areaPx2 / (PIXELS_PER_METER * PIXELS_PER_METER);
+}
+
+export function computePolygonPerimeterM(polygon: Point2D[]): number {
+  if (!Array.isArray(polygon) || polygon.length < 2) return 0;
+  let perimPx = 0;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    perimPx += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  return perimPx / PIXELS_PER_METER;
+}
+
+export function isPointInPolygon(
+  x: number,
+  y: number,
+  polygon: Point2D[],
+  borderTolerancePx = 14
+): boolean {
+  if (!Array.isArray(polygon) || polygon.length < 3) return false;
+
+  // Check boundary proximity first so wall-mounted outlets right on room walls match cleanly
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    if (distToSegment(x, y, a.x, a.y, b.x, b.y) <= borderTolerancePx) {
+      return true;
+    }
+  }
+
+  // Standard ray-casting algorithm
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i].x;
+    const yi = polygon[i].y;
+    const xj = polygon[j].x;
+    const yj = polygon[j].y;
+
+    const intersects =
+      yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+export function createRectPolygon(
+  cx: number,
+  cy: number,
+  widthMeters: number,
+  heightMeters: number
+): Point2D[] {
+  const hw = (Math.max(0.5, widthMeters) * PIXELS_PER_METER) / 2;
+  const hh = (Math.max(0.5, heightMeters) * PIXELS_PER_METER) / 2;
+  return [
+    { x: cx - hw, y: cy - hh },
+    { x: cx + hw, y: cy - hh },
+    { x: cx + hw, y: cy + hh },
+    { x: cx - hw, y: cy + hh },
+  ];
+}

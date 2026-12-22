@@ -360,6 +360,31 @@ function drawRoomTextItem(
   isDark: boolean
 ): void {
   ctx.save();
+
+  if (Array.isArray(item.polygon) && item.polygon.length >= 3) {
+    ctx.beginPath();
+    ctx.moveTo(item.polygon[0].x, item.polygon[0].y);
+    for (let i = 1; i < item.polygon.length; i++) {
+      ctx.lineTo(item.polygon[i].x, item.polygon[i].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = selected
+      ? 'rgba(234, 88, 12, 0.08)'
+      : isDark
+        ? 'rgba(148, 163, 184, 0.07)'
+        : 'rgba(15, 23, 42, 0.04)';
+    ctx.fill();
+    ctx.strokeStyle = selected
+      ? '#EA580C'
+      : isDark
+        ? 'rgba(148, 163, 184, 0.35)'
+        : 'rgba(100, 116, 139, 0.4)';
+    ctx.lineWidth = selected ? 1.5 : 1;
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   ctx.textAlign = 'center';
   ctx.font = '700 11px Inter, sans-serif';
   ctx.fillStyle = selected ? '#EA580C' : item.color || (isDark ? '#e2e8f0' : '#0f172a');

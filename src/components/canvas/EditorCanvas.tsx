@@ -133,6 +133,10 @@ export function EditorCanvas({
   const { doc, commit, replaceNoHistory, pushSnapshot } = useProject();
   const [cursorCoords, setCursorCoords] = useState('0.00m , 0.00m');
   const [calibrationInput, setCalibrationInput] = useState('3.00');
+  const [measuredAreaRect, setMeasuredAreaRect] = useState<{
+    p1: Point2D;
+    p2: Point2D;
+  } | null>(null);
   const [layersOpen, setLayersOpen] = useState(false);
   const layersPopoverRef = useRef<HTMLDivElement | null>(null);
   const dragSnapshotPushedRef = useRef(false);
@@ -415,10 +419,14 @@ export function EditorCanvas({
       if (it.areaMeasuring && it.areaStart) {
         it.areaEnd = pt;
         it.areaMeasuring = false;
+        if (Math.abs(pt.x - it.areaStart.x) > 12 && Math.abs(pt.y - it.areaStart.y) > 12) {
+          setMeasuredAreaRect({ p1: { ...it.areaStart }, p2: { ...pt } });
+        }
       } else {
         it.areaStart = pt;
         it.areaEnd = pt;
         it.areaMeasuring = true;
+        setMeasuredAreaRect(null);
       }
       draw();
     }
@@ -682,7 +690,15 @@ export function EditorCanvas({
           texts: d.texts.map((t) => {
             if (!selKeys.has(`text:${t.id}`) || t.locked) return t;
             const o = orig.texts.find((x) => x.id === t.id);
-            return o ? { ...t, x: o.x + effDx, y: o.y + effDy } : t;
+            if (!o) return t;
+            return {
+              ...t,
+              x: o.x + effDx,
+              y: o.y + effDy,
+              polygon: o.polygon
+                ? o.polygon.map((pt) => ({ x: pt.x + effDx, y: pt.y + effDy }))
+                : undefined,
+            };
           }),
           walls: d.walls.map((w) => {
             if (!selKeys.has(`wall:${w.id}`) || w.locked) return w;
@@ -883,6 +899,47 @@ export function EditorCanvas({
                 {cursorCoords}
               </span>
             </div>
+
+            {tool === 'area' && measuredAreaRect && (
+              <button
+                type="button"
+                onClick={() => {
+                  const minX = Math.min(measuredAreaRect.p1.x, measuredAreaRect.p2.x);
+                  const maxX = Math.max(measuredAreaRect.p1.x, measuredAreaRect.p2.x);
+                  const minY = Math.min(measuredAreaRect.p1.y, measuredAreaRect.p2.y);
+                  const maxY = Math.max(measuredAreaRect.p1.y, measuredAreaRect.p2.y);
+                  const wM = (maxX - minX) / PIXELS_PER_METER;
+                  const hM = (maxY - minY) / PIXELS_PER_METER;
+                  const areaM2 = wM * hM;
+                  const perimM = Math.round((2 * (wM + hM)) * 100) / 100;
+                  const polygon = [
+                    { x: minX, y: minY },
+                    { x: maxX, y: minY },
+                    { x: maxX, y: maxY },
+                    { x: minX, y: maxY },
+                  ];
+                  const nextText = normalizeText({
+                    id: uid('txt'),
+                    x: (minX + maxX) / 2,
+                    y: (minY + maxY) / 2,
+                    label: 'AMBIENTE',
+                    area: `${areaM2.toFixed(1).replace('.', ',')} m²`,
+                    perimeterMeters: perimM,
+                    polygon,
+                  });
+                  commit((d) => ({ ...d, texts: [...d.texts, nextText] }));
+                  setSelectedItems([{ id: nextText.id, kind: 'text' }]);
+                  interactRef.current.areaStart = null;
+                  interactRef.current.areaEnd = null;
+                  setMeasuredAreaRect(null);
+                  setTool('select');
+                  showToast?.('Cômodo criado com polígono exato');
+                }}
+                className="pointer-events-auto bg-[#EA580C] hover:bg-[#C2410C] text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-xs transition"
+              >
+                Criar cômodo com esta área
+              </button>
+            )}
 
             {highlightedCircuit && onClearHighlightedCircuit && (
               <div className="pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 pl-2.5 pr-1 py-0.5 rounded-lg text-[11px] text-slate-700 dark:text-slate-200 shadow-xs flex items-center gap-1.5">

@@ -31,7 +31,12 @@ import type {
   SymbolItem,
 } from '../types/project';
 import { getProjectFloors } from './floors';
-import { getQuadraticBezierLength } from './geometry';
+import {
+  computePolygonAreaM2,
+  computePolygonPerimeterM,
+  getQuadraticBezierLength,
+  isPointInPolygon,
+} from './geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol, isOutletSymbol } from './normalize';
 
 const SWITCH_SECTION_NAMES: Record<string, string> = {
@@ -52,6 +57,16 @@ export function circuitTagMatches(tag: string | undefined, circuitKey: string): 
 
 export function getAutoSymbolRoomName(symbol: SymbolItem, texts: RoomTextItem[]): string {
   if (!texts || texts.length === 0) return UNASSIGNED_ROOM;
+
+  // Prefer geometric polygon containment when room polygons are defined
+  for (const t of texts) {
+    if (Array.isArray(t.polygon) && t.polygon.length >= 3) {
+      if (isPointInPolygon(symbol.x, symbol.y, t.polygon)) {
+        return String(t.label || 'AMBIENTE').trim().toUpperCase();
+      }
+    }
+  }
+
   let bestRoom = UNASSIGNED_ROOM;
   let bestDist = Infinity;
 
@@ -108,32 +123,90 @@ export function parseRoomAreaM2(areaText: string | undefined): number | null {
 
 export function computeRoomNbrMinimums(
   roomName: string,
-  areaM2: number
+  areaM2: number,
+  perimeterMeters?: number
 ): { requiredLightingVA: number; requiredTugCount: number } {
   const requiredLightingVA =
     areaM2 <= 6 ? 100 : 100 + Math.floor((areaM2 - 6) / 4) * 60;
 
-  const estimatedPerimeter = 4 * Math.sqrt(areaM2);
+  const effectivePerimeter =
+    typeof perimeterMeters === 'number' && Number.isFinite(perimeterMeters) && perimeterMeters > 0
+      ? perimeterMeters
+      : 4 * Math.sqrt(areaM2);
   let requiredTugCount = 1;
 
   if (/banh|lavabo|\bwc\b/i.test(roomName)) {
     requiredTugCount = 1;
   } else if (/cozinh|copa|servi[cç]|lavand/i.test(roomName)) {
-    requiredTugCount = Math.max(2, Math.ceil(estimatedPerimeter / 3.5));
+    requiredTugCount = Math.max(2, Math.ceil(effectivePerimeter / 3.5));
   } else if (/varand|sacad|garag|hall|corredor|circula/i.test(roomName)) {
     requiredTugCount = 1;
   } else if (areaM2 > 6) {
-    requiredTugCount = Math.max(1, Math.ceil(estimatedPerimeter / 5));
+    requiredTugCount = Math.max(1, Math.ceil(effectivePerimeter / 5));
   }
 
   return { requiredLightingVA, requiredTugCount };
+}
+
+// NBR 5410 Table 42 grouping correction factor (Method B1, enclosed in conduit)
+export function getGroupingCorrectionFactor(groupedCircuits: number): number {
+  if (groupedCircuits <= 1) return 1.0;
+  if (groupedCircuits === 2) return 0.8;
+  if (groupedCircuits === 3) return 0.7;
+  if (groupedCircuits === 4) return 0.65;
+  if (groupedCircuits === 5) return 0.6;
+  return 0.55;
+}
+
+// NBR 5410 Table 36 B1 copper 70°C PVC base ampacity (2 loaded conductors)
+const COPPER_AMPACITY_B1: Array<{ gauge: string; mm2: number; ampacity: number }> = [
+  { gauge: '1,5mm²', mm2: 1.5, ampacity: 17.5 },
+  { gauge: '2,5mm²', mm2: 2.5, ampacity: 24.0 },
+  { gauge: '4,0mm²', mm2: 4.0, ampacity: 32.0 },
+  { gauge: '6,0mm²', mm2: 6.0, ampacity: 41.0 },
+  { gauge: '10,0mm²', mm2: 10.0, ampacity: 57.0 },
+  { gauge: '16,0mm²', mm2: 16.0, ampacity: 76.0 },
+  { gauge: '25,0mm²', mm2: 25.0, ampacity: 101.0 },
+];
+
+// Copper resistivity at 70°C PVC (Ω·mm²/m)
+const COPPER_RESISTIVITY_70C = 0.0217;
+
+export function computeVoltageDropPercent(
+  currentAmps: number,
+  voltage: CircuitVoltage,
+  distanceMeters: number,
+  gaugeMm2: number,
+  isThreePhase = false
+): number {
+  if (currentAmps <= 0 || voltage <= 0 || distanceMeters <= 0 || gaugeMm2 <= 0) return 0;
+  const factor = isThreePhase ? Math.sqrt(3) : 2;
+  const deltaV = (factor * COPPER_RESISTIVITY_70C * distanceMeters * currentAmps) / gaugeMm2;
+  return (deltaV / voltage) * 100;
+}
+
+export function recommendGaugeForVoltageDrop(
+  currentAmps: number,
+  voltage: CircuitVoltage,
+  distanceMeters: number,
+  currentGaugeMm2: number,
+  isThreePhase = false,
+  maxDropPercent = 4.0
+): string {
+  for (const row of COPPER_AMPACITY_B1) {
+    if (row.mm2 < currentGaugeMm2) continue;
+    const drop = computeVoltageDropPercent(currentAmps, voltage, distanceMeters, row.mm2, isThreePhase);
+    if (drop <= maxDropPercent) return row.gauge;
+  }
+  return '25,0mm²';
 }
 
 export function computeCircuitSizing(
   va: number,
   voltage: CircuitVoltage,
   points: number,
-  isLightingOnly: boolean
+  isLightingOnly: boolean,
+  groupingFactor = 1.0
 ): {
   currentAmps: number;
   suggestedBreakerAmps: number;
@@ -169,6 +242,20 @@ export function computeCircuitSizing(
   } else {
     suggestedBreakerAmps = 63;
     suggestedGauge = '16,0mm²';
+  }
+
+  // Apply NBR 5410 grouping derating factor to conductor ampacity
+  if (groupingFactor > 0 && groupingFactor < 1) {
+    const baseMm2 = parseFloat(suggestedGauge.replace(',', '.')) || 2.5;
+    const minNeededAmpacity = currentAmps / groupingFactor;
+    for (const row of COPPER_AMPACITY_B1) {
+      if (row.mm2 < baseMm2) continue;
+      if (row.ampacity >= minNeededAmpacity) {
+        suggestedGauge = row.gauge;
+        break;
+      }
+      suggestedGauge = row.gauge;
+    }
   }
 
   let overloadWarning: string | null = null;
@@ -653,9 +740,167 @@ export function computeElectricalAudit(
         targets: circuitSymbols,
       });
     }
+
+    if (c.voltageDropExceedsLimit) {
+      const currentMm2 = parseGaugeMm2(c.suggestedGauge) || 2.5;
+      const nextGauge = recommendGaugeForVoltageDrop(
+        c.currentAmps,
+        c.voltage,
+        c.estimatedDistanceMeters,
+        currentMm2,
+        c.poles === 3
+      );
+      issues.push({
+        id: `vd_exceed_${ck}`,
+        kind: 'voltage-drop-exceeded',
+        severity: 'warning',
+        title: `Queda de tensão acima de 4% (${ck})`,
+        detail: `ΔV ${c.voltageDropPercent.toFixed(1).replace('.', ',')}% em ~${c.estimatedDistanceMeters.toFixed(1).replace('.', ',')} m com ${c.suggestedGauge} — sug. ${nextGauge}`,
+        targets: circuitSymbols,
+      });
+    }
   }
 
   return issues;
+}
+
+const PANEL_SYMBOL_TYPES = new Set(['qdc', 'qdc_aparente', 'qglf_embutido', 'qglf_aparente']);
+
+function computeCircuitGroupingAndDistance(
+  slices: Array<{ symbols: SymbolItem[]; conduits: ConduitItem[] }>,
+  circuitKeys: string[],
+  ceilingHeightMeters: number
+): Record<string, { maxGroupedCircuits: number; estimatedDistanceMeters: number }> {
+  const result: Record<string, { maxGroupedCircuits: number; estimatedDistanceMeters: number }> = {};
+  for (const ck of circuitKeys) {
+    result[ck] = { maxGroupedCircuits: 1, estimatedDistanceMeters: 0 };
+  }
+
+  for (const slice of slices) {
+    const symbolById = new Map(slice.symbols.map((s) => [s.id, s]));
+
+    // 1. Grouping count per circuit from compound conduit circuit labels (e.g. "C1/C2/C3")
+    const routedLenByCircuit: Record<string, number> = {};
+    for (const c of slice.conduits) {
+      const tokens = Array.from(new Set(parseCircuitTokens(c.circuit)));
+      const horizM =
+        getQuadraticBezierLength(c.x1, c.y1, c.cx, c.cy, c.x2, c.y2) / PIXELS_PER_METER;
+      const vertM = computeConduitVerticalMeters(c, slice.symbols, ceilingHeightMeters, symbolById);
+      const runM = horizM + vertM;
+
+      for (const tok of tokens) {
+        if (result[tok]) {
+          result[tok].maxGroupedCircuits = Math.max(result[tok].maxGroupedCircuits, tokens.length);
+          routedLenByCircuit[tok] = (routedLenByCircuit[tok] || 0) + runM;
+        }
+      }
+    }
+
+    // 2. Build conduit graph & run Dijkstra from QDC panel nodes
+    const panels = slice.symbols.filter((s) => PANEL_SYMBOL_TYPES.has(s.type));
+    if (panels.length > 0 && slice.conduits.length > 0) {
+      interface GraphNode {
+        id: number;
+        x: number;
+        y: number;
+        symbolIds: Set<string>;
+      }
+      const nodes: GraphNode[] = [];
+      const adj = new Map<number, Array<{ to: number; weight: number }>>();
+
+      const findOrCreateNode = (x: number, y: number, symId?: string): number => {
+        for (const n of nodes) {
+          if (symId && n.symbolIds.has(symId)) return n.id;
+          if (Math.hypot(n.x - x, n.y - y) <= ENDPOINT_SNAP_TOLERANCE_PX) {
+            if (symId) n.symbolIds.add(symId);
+            return n.id;
+          }
+        }
+        const id = nodes.length;
+        const symbolIds = new Set<string>();
+        if (symId) symbolIds.add(symId);
+        nodes.push({ id, x, y, symbolIds });
+        adj.set(id, []);
+        return id;
+      };
+
+      // Pre-register panel and load symbols as anchor points
+      const panelNodeIds = panels.map((p) => findOrCreateNode(p.x, p.y, p.id));
+      for (const s of slice.symbols) {
+        if ((Number(s.power) || 0) > 0 && s.circuit) {
+          findOrCreateNode(s.x, s.y, s.id);
+        }
+      }
+
+      for (const c of slice.conduits) {
+        const u = findOrCreateNode(c.x1, c.y1, c.startSymbolId);
+        const v = findOrCreateNode(c.x2, c.y2, c.endSymbolId);
+        const horizM =
+          getQuadraticBezierLength(c.x1, c.y1, c.cx, c.cy, c.x2, c.y2) / PIXELS_PER_METER;
+        const vertM = computeConduitVerticalMeters(c, slice.symbols, ceilingHeightMeters, symbolById);
+        const w = Math.max(0.1, horizM + vertM);
+        adj.get(u)?.push({ to: v, weight: w });
+        adj.get(v)?.push({ to: u, weight: w });
+      }
+
+      // Dijkstra from all panel nodes
+      const dist = new Array<number>(nodes.length).fill(Infinity);
+      const visited = new Array<boolean>(nodes.length).fill(false);
+      for (const pid of panelNodeIds) dist[pid] = 0;
+
+      for (let step = 0; step < nodes.length; step++) {
+        let u = -1;
+        let best = Infinity;
+        for (let i = 0; i < nodes.length; i++) {
+          if (!visited[i] && dist[i] < best) {
+            best = dist[i];
+            u = i;
+          }
+        }
+        if (u === -1 || !Number.isFinite(best)) break;
+        visited[u] = true;
+        for (const edge of adj.get(u) || []) {
+          const nd = best + edge.weight;
+          if (nd < dist[edge.to]) dist[edge.to] = nd;
+        }
+      }
+
+      for (const s of slice.symbols) {
+        if ((Number(s.power) || 0) <= 0 || !s.circuit || !result[s.circuit]) continue;
+        const node = nodes.find(
+          (n) => n.symbolIds.has(s.id) || Math.hypot(n.x - s.x, n.y - s.y) <= ENDPOINT_SNAP_TOLERANCE_PX
+        );
+        if (node && Number.isFinite(dist[node.id]) && dist[node.id] > 0) {
+          result[s.circuit].estimatedDistanceMeters = Math.max(
+            result[s.circuit].estimatedDistanceMeters,
+            dist[node.id]
+          );
+        }
+      }
+    }
+
+    // 3. Fallback when not graph-connected to a QDC: use routed conduit length or Manhattan distance from QDC
+    for (const ck of circuitKeys) {
+      if (result[ck].estimatedDistanceMeters > 0) continue;
+      if (routedLenByCircuit[ck] && routedLenByCircuit[ck] > 0) {
+        result[ck].estimatedDistanceMeters = routedLenByCircuit[ck];
+      } else if (panels.length > 0) {
+        const panel = panels[0];
+        let maxManhattan = 0;
+        for (const s of slice.symbols) {
+          if ((Number(s.power) || 0) <= 0 || s.circuit !== ck) continue;
+          const m = (Math.abs(s.x - panel.x) + Math.abs(s.y - panel.y)) / PIXELS_PER_METER;
+          if (m > maxManhattan) maxManhattan = m;
+        }
+        result[ck].estimatedDistanceMeters = Math.max(
+          result[ck].estimatedDistanceMeters,
+          maxManhattan
+        );
+      }
+    }
+  }
+
+  return result;
 }
 
 export function getDefaultPowerFactorForSymbol(type: string): number {
@@ -814,10 +1059,26 @@ export function computeScheduleAndBom(
   }
 
   const defaultVoltage: CircuitVoltage = doc.defaultVoltage === 220 ? 220 : 127;
+  const ceilingHeightMeters =
+    typeof doc.ceilingHeightMeters === 'number' && Number.isFinite(doc.ceilingHeightMeters)
+      ? Math.max(2, Math.min(6, doc.ceilingHeightMeters))
+      : DEFAULT_CEILING_HEIGHT_METERS;
+  const cableMarginPercent =
+    typeof doc.cableMarginPercent === 'number' && Number.isFinite(doc.cableMarginPercent)
+      ? Math.max(0, Math.min(50, doc.cableMarginPercent))
+      : DEFAULT_CABLE_MARGIN_PERCENT;
+  const marginFactor = 1 + cableMarginPercent / 100;
+
   const supplySystem: SupplySystem =
     doc.supplySystem === 'mono' || doc.supplySystem === 'tri' ? doc.supplySystem : 'bi';
   const activePhaseNames: Array<'R' | 'S' | 'T'> =
     supplySystem === 'mono' ? ['R'] : supplySystem === 'bi' ? ['R', 'S'] : ['R', 'S', 'T'];
+
+  const circuitMetrics = computeCircuitGroupingAndDistance(
+    sourceSlices,
+    Object.keys(rawCircuits),
+    ceilingHeightMeters
+  );
 
   const circuits: Record<string, CircuitSummary> = {};
   const phaseRunningVA: Record<'R' | 'S' | 'T', number> = { R: 0, S: 0, T: 0 };
@@ -843,7 +1104,15 @@ export function computeScheduleAndBom(
     const override = doc.circuitVoltages?.[key];
     const voltage: CircuitVoltage = override === 127 || override === 220 ? override : defaultVoltage;
     const isLightingOnly = !entry.hasNonLighting;
-    const sizing = computeCircuitSizing(entry.va, voltage, entry.points, isLightingOnly);
+    const metrics = circuitMetrics[key] || { maxGroupedCircuits: 1, estimatedDistanceMeters: 0 };
+    const groupingFactor = getGroupingCorrectionFactor(metrics.maxGroupedCircuits);
+    const sizing = computeCircuitSizing(
+      entry.va,
+      voltage,
+      entry.points,
+      isLightingOnly,
+      groupingFactor
+    );
     const meta = doc.circuitMeta?.[key];
     const defaultCurve: BreakerCurve = entry.hasMotorOrAc ? 'C' : 'B';
     const curve: BreakerCurve = meta?.curve === 'B' || meta?.curve === 'C' ? meta.curve : defaultCurve;
@@ -853,6 +1122,15 @@ export function computeScheduleAndBom(
     const drProtected = Boolean(meta?.drProtected);
     const requiresDr = entry.hasWetAreaPoint;
     const hasSharedHighPowerTue = entry.points > 1 && entry.maxSinglePointVA / voltage > 10;
+    const gaugeMm2 = parseGaugeMm2(sizing.suggestedGauge) || 2.5;
+    const voltageDropPercent = computeVoltageDropPercent(
+      sizing.currentAmps,
+      voltage,
+      metrics.estimatedDistanceMeters,
+      gaugeMm2,
+      poles === 3
+    );
+    const voltageDropExceedsLimit = voltageDropPercent > 4.0;
 
     const computedFp = entry.va > 0 ? Math.round((entry.watts / entry.va) * 100) / 100 : 1.0;
     const powerFactor =
@@ -909,6 +1187,11 @@ export function computeScheduleAndBom(
       requiresDr,
       hasSharedHighPowerTue,
       phase,
+      groupingFactor,
+      maxGroupedCircuits: metrics.maxGroupedCircuits,
+      estimatedDistanceMeters: metrics.estimatedDistanceMeters,
+      voltageDropPercent,
+      voltageDropExceedsLimit,
       ...sizing,
     };
   }
@@ -987,16 +1270,6 @@ export function computeScheduleAndBom(
     imbalancePercent,
   };
 
-  const ceilingHeightMeters =
-    typeof doc.ceilingHeightMeters === 'number' && Number.isFinite(doc.ceilingHeightMeters)
-      ? Math.max(2, Math.min(6, doc.ceilingHeightMeters))
-      : DEFAULT_CEILING_HEIGHT_METERS;
-  const cableMarginPercent =
-    typeof doc.cableMarginPercent === 'number' && Number.isFinite(doc.cableMarginPercent)
-      ? Math.max(0, Math.min(50, doc.cableMarginPercent))
-      : DEFAULT_CABLE_MARGIN_PERCENT;
-  const marginFactor = 1 + cableMarginPercent / 100;
-
   let conduitHorizontalMeters = 0;
   let conduitVerticalMeters = 0;
   const cableMap: Record<string, CableSummaryEntry> = {};
@@ -1071,17 +1344,34 @@ export function computeScheduleAndBom(
     for (const t of slice.texts) {
       const baseRoom = String(t.label || 'AMBIENTE').trim().toUpperCase();
       const roomName = baseRoom ? `${slice.prefix}${baseRoom}` : '';
-      const areaM2 = parseRoomAreaM2(t.area);
+      const hasExactPolygon = Array.isArray(t.polygon) && t.polygon.length >= 3;
+      const polyArea = hasExactPolygon ? computePolygonAreaM2(t.polygon!) : null;
+      const areaM2 =
+        polyArea && polyArea > 0 ? Math.round(polyArea * 100) / 100 : parseRoomAreaM2(t.area);
       if (!roomName || areaM2 === null || seenRooms.has(roomName)) continue;
       seenRooms.add(roomName);
 
-      const { requiredLightingVA, requiredTugCount } = computeRoomNbrMinimums(baseRoom, areaM2);
+      const polyPerim = hasExactPolygon ? computePolygonPerimeterM(t.polygon!) : null;
+      const perimeterMeters =
+        polyPerim && polyPerim > 0
+          ? Math.round(polyPerim * 100) / 100
+          : t.perimeterMeters && t.perimeterMeters > 0
+            ? t.perimeterMeters
+            : Math.round(4 * Math.sqrt(areaM2) * 100) / 100;
+
+      const { requiredLightingVA, requiredTugCount } = computeRoomNbrMinimums(
+        baseRoom,
+        areaM2,
+        perimeterMeters
+      );
       const installed = roomLoadTotals[roomName] || { lightingVA: 0, tugCount: 0 };
       const lightingOk = installed.lightingVA >= requiredLightingVA;
       const tugOk = installed.tugCount >= requiredTugCount;
       roomCompliance.push({
         room: roomName,
         areaM2,
+        perimeterMeters,
+        hasExactPolygon,
         installedLightingVA: installed.lightingVA,
         requiredLightingVA,
         installedTugCount: installed.tugCount,

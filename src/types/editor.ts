@@ -114,6 +114,11 @@ export interface CircuitSummary {
   requiresDr: boolean;
   hasSharedHighPowerTue: boolean;
   phase: CircuitPhaseAssignment;
+  groupingFactor: number;
+  maxGroupedCircuits: number;
+  estimatedDistanceMeters: number;
+  voltageDropPercent: number;
+  voltageDropExceedsLimit: boolean;
 }
 
 export interface PhaseLoadEntry {
@@ -163,6 +168,8 @@ export interface ConduitFillInfo {
 export interface RoomNbrCompliance {
   room: string;
   areaM2: number;
+  perimeterMeters: number;
+  hasExactPolygon: boolean;
   installedLightingVA: number;
   requiredLightingVA: number;
   installedTugCount: number;
@@ -179,7 +186,8 @@ export type AuditIssueKind =
   | 'conduit-overfilled'
   | 'unconnected-point'
   | 'missing-dr-wet-area'
-  | 'shared-tue-over-10a';
+  | 'shared-tue-over-10a'
+  | 'voltage-drop-exceeded';
 
 export interface ElectricalAuditIssue {
   id: string;

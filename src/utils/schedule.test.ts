@@ -6,9 +6,11 @@ import {
   computeConduitVerticalMeters,
   computeRoomNbrMinimums,
   computeScheduleAndBom,
+  computeVoltageDropPercent,
   formatConduitSpecLabel,
   getAutoSymbolRoomName,
   getBomItemLabel,
+  getGroupingCorrectionFactor,
   getSymbolMountingHeightMeters,
   getSymbolRoomName,
   parseRoomAreaM2,
@@ -450,5 +452,118 @@ describe('schedule and BOM utilities', () => {
     expect(mono.mainSupply.phases).toHaveLength(1);
     expect(mono.mainSupply.phases[0]).toMatchObject({ phase: 'R', va: 10500 });
     expect(mono.mainSupply.mainBreakerAmps).toBeGreaterThanOrEqual(50);
+  });
+
+  it('computes voltage drop (ΔV% > 4%), grouping derating factor, and exact room polygon containment/perimeter (PF-26)', () => {
+    // 1. Grouping factor per NBR 5410 Table 42
+    expect(getGroupingCorrectionFactor(1)).toBe(1.0);
+    expect(getGroupingCorrectionFactor(2)).toBe(0.8);
+    expect(getGroupingCorrectionFactor(3)).toBe(0.7);
+    expect(getGroupingCorrectionFactor(4)).toBe(0.65);
+
+    // 2. Voltage drop formula: 25A @ 127V over 25m on 4.0mm² copper => (2 * 0.0217 * 25 * 25 / 4) / 127 = 5.34% > 4%
+    const vd = computeVoltageDropPercent(25, 127, 25, 4.0);
+    expect(vd).toBeGreaterThan(4.0);
+
+    // 3. Narrow rectangular kitchen polygon (2m x 6m = 12m², real perimeter = 16m -> ceil(16/3.5) = 5 TUGs vs square approx 4 TUGs!)
+    const kitchenPoly = [
+      { x: 0, y: 0 },
+      { x: PIXELS_PER_METER * 6, y: 0 },
+      { x: PIXELS_PER_METER * 6, y: PIXELS_PER_METER * 2 },
+      { x: 0, y: PIXELS_PER_METER * 2 },
+    ];
+    const bedroomPoly = [
+      { x: 0, y: PIXELS_PER_METER * 2 },
+      { x: PIXELS_PER_METER * 6, y: PIXELS_PER_METER * 2 },
+      { x: PIXELS_PER_METER * 6, y: PIXELS_PER_METER * 5 },
+      { x: 0, y: PIXELS_PER_METER * 5 },
+    ];
+
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      defaultVoltage: 127 as const,
+      texts: [
+        normalizeText({
+          id: 't_kit',
+          x: PIXELS_PER_METER * 3,
+          y: PIXELS_PER_METER * 1,
+          label: 'COZINHA',
+          area: '12,0 m²',
+          polygon: kitchenPoly,
+        }),
+        normalizeText({
+          id: 't_bed',
+          x: PIXELS_PER_METER * 3,
+          y: PIXELS_PER_METER * 3.5,
+          label: 'QUARTO',
+          area: '18,0 m²',
+          polygon: bedroomPoly,
+        }),
+      ],
+      symbols: [
+        normalizeSymbol({ id: 'qdc1', type: 'qdc', x: 0, y: 0, circuit: 'QDC', power: 0 }),
+        // Symbol at far right inside kitchen polygon (closer to bedroom label? no, clearly inside kitchenPoly!)
+        normalizeSymbol({
+          id: 'o_far',
+          type: 'outlet_tue',
+          x: PIXELS_PER_METER * 25,
+          y: 0,
+          circuit: 'C3',
+          power: 2540, // 20A @ 127V
+        }),
+        // Symbol inside kitchen polygon near shared corner
+        normalizeSymbol({
+          id: 'o_kit',
+          type: 'outlet_mid',
+          x: PIXELS_PER_METER * 5.5,
+          y: PIXELS_PER_METER * 0.5,
+          circuit: 'C2',
+          power: 600,
+        }),
+        normalizeSymbol({
+          id: 'l_kit',
+          type: 'light_ceiling',
+          x: PIXELS_PER_METER * 3,
+          y: PIXELS_PER_METER * 1,
+          circuit: 'C1',
+          power: 160,
+        }),
+      ],
+      conduits: [
+        // 25m conduit from QDC to far TUE carrying 3 grouped circuits (C1/C2/C3 -> fg = 0.70)
+        normalizeConduit({
+          id: 'c_long',
+          x1: 0,
+          y1: 0,
+          x2: PIXELS_PER_METER * 25,
+          y2: 0,
+          cx: PIXELS_PER_METER * 12.5,
+          cy: 0,
+          circuit: 'C1/C2/C3',
+          gauge: '2,5mm²',
+          startSymbolId: 'qdc1',
+          endSymbolId: 'o_far',
+          wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 },
+        }),
+      ],
+    };
+
+    const schedule = computeScheduleAndBom(doc);
+
+    // Grouping factor 0.70 for 3 circuits bumps C3 (20A / 0.70 = 28.6A -> needs 4,0mm² instead of 2,5mm²)
+    expect(schedule.circuits.C3.maxGroupedCircuits).toBe(3);
+    expect(schedule.circuits.C3.groupingFactor).toBe(0.7);
+    expect(schedule.circuits.C3.suggestedGauge).toBe('4,0mm²');
+    expect(schedule.circuits.C3.estimatedDistanceMeters).toBeGreaterThanOrEqual(25);
+    expect(schedule.circuits.C3.voltageDropPercent).toBeGreaterThan(4.0);
+    expect(schedule.circuits.C3.voltageDropExceedsLimit).toBe(true);
+    expect(schedule.auditIssues.map((i) => i.kind)).toContain('voltage-drop-exceeded');
+
+    // Kitchen polygon computes exact area (12m²) and exact perimeter (16m -> 5 TUGs required!)
+    const kitCompliance = schedule.roomCompliance.find((r) => r.room === 'COZINHA');
+    expect(kitCompliance?.hasExactPolygon).toBe(true);
+    expect(kitCompliance?.areaM2).toBeCloseTo(12, 2);
+    expect(kitCompliance?.perimeterMeters).toBeCloseTo(16, 2);
+    expect(kitCompliance?.requiredTugCount).toBe(5);
   });
 });

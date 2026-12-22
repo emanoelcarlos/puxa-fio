@@ -204,12 +204,25 @@ export function normalizeConduit(raw: RawConduitInput): ConduitItem {
 type RawTextInput = Partial<RoomTextItem> & { text?: string; name?: string };
 
 export function normalizeText(raw: RawTextInput): RoomTextItem {
+  const polygon = Array.isArray(raw.polygon)
+    ? raw.polygon
+        .filter((pt) => pt && typeof pt.x === 'number' && typeof pt.y === 'number')
+        .map((pt) => ({ x: Number(pt.x), y: Number(pt.y) }))
+    : undefined;
+  const rawPerim = Number(raw.perimeterMeters);
+  const perimeterMeters =
+    raw.perimeterMeters !== undefined && Number.isFinite(rawPerim) && rawPerim > 0
+      ? Math.round(rawPerim * 100) / 100
+      : undefined;
+
   return {
     id: raw.id || uid('txt'),
     x: Number(raw.x) || 0,
     y: Number(raw.y) || 0,
     label: String(raw.label ?? raw.text ?? raw.name ?? 'AMBIENTE').toUpperCase(),
     area: raw.area ?? '',
+    perimeterMeters,
+    polygon: polygon && polygon.length >= 3 ? polygon : undefined,
     color: raw.color ?? '',
     fontSize: Number(raw.fontSize) || 11,
     fontWeight: raw.fontWeight || '700',

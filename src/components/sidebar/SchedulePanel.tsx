@@ -550,6 +550,17 @@ export function SchedulePanel({
                         <div className="text-[10px] text-slate-400 dark:text-slate-500">
                           {circuit.suggestedBreakerAmps}A / {circuit.suggestedGauge}
                         </div>
+                        {(circuit.voltageDropExceedsLimit || circuit.groupingFactor < 1) && (
+                          <div className="text-[9.5px] font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                            {circuit.voltageDropExceedsLimit && (
+                              <span>ΔV {circuit.voltageDropPercent.toFixed(1)}%</span>
+                            )}
+                            {circuit.voltageDropExceedsLimit && circuit.groupingFactor < 1 && ' | '}
+                            {circuit.groupingFactor < 1 && (
+                              <span>fg {circuit.groupingFactor.toFixed(2)}</span>
+                            )}
+                          </div>
+                        )}
                       </td>
                     </tr>
                     {hasWarning && (
@@ -879,7 +890,7 @@ export function SchedulePanel({
                           {entry.room}
                         </span>
                         <span className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
-                          {entry.areaM2.toFixed(1).replace('.', ',')} m²
+                          {entry.areaM2.toFixed(1).replace('.', ',')} m² | P={entry.perimeterMeters.toFixed(1).replace('.', ',')}m
                         </span>
                       </div>
                       <ul className="space-y-0.5 text-[11px] text-amber-700 dark:text-amber-400 leading-snug">
