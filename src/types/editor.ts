@@ -121,7 +121,12 @@ export interface ProjectSchedule {
   totalVA: number;
   lights: number;
   outlets: number;
+  conduitHorizontalMeters: number;
+  conduitVerticalMeters: number;
+  conduitMarginMeters: number;
   conduitMeters: number;
+  ceilingHeightMeters: number;
+  cableMarginPercent: number;
   circuits: Record<string, CircuitSummary>;
   cables: CableSummaryEntry[];
   roomCompliance: RoomNbrCompliance[];

@@ -1,4 +1,10 @@
-import { DEFAULT_LAYER_VISIBILITY, DEFAULT_TITLE_BLOCK, EMPTY_PROJECT_STATE } from '../constants/editor';
+import {
+  DEFAULT_CABLE_MARGIN_PERCENT,
+  DEFAULT_CEILING_HEIGHT_METERS,
+  DEFAULT_LAYER_VISIBILITY,
+  DEFAULT_TITLE_BLOCK,
+  EMPTY_PROJECT_STATE,
+} from '../constants/editor';
 import type {
   ConduitItem,
   ConduitStyle,
@@ -227,6 +233,16 @@ export function normalizeFloor(raw: Partial<ProjectFloor>, fallbackName = DEFAUL
 
 export function normalizeProjectDocument(raw: Partial<ProjectDocument>): ProjectDocument {
   const defaultVoltage = raw.defaultVoltage === 220 ? 220 : 127;
+  const rawCeiling = Number(raw.ceilingHeightMeters);
+  const ceilingHeightMeters =
+    Number.isFinite(rawCeiling) && rawCeiling >= 2 && rawCeiling <= 6
+      ? Math.round(rawCeiling * 100) / 100
+      : DEFAULT_CEILING_HEIGHT_METERS;
+  const rawMargin = Number(raw.cableMarginPercent);
+  const cableMarginPercent =
+    raw.cableMarginPercent !== undefined && Number.isFinite(rawMargin) && rawMargin >= 0 && rawMargin <= 50
+      ? Math.round(rawMargin)
+      : DEFAULT_CABLE_MARGIN_PERCENT;
   const circuitVoltages: Record<string, 127 | 220> = {};
   if (raw.circuitVoltages && typeof raw.circuitVoltages === 'object') {
     for (const [k, v] of Object.entries(raw.circuitVoltages)) {
@@ -278,6 +294,8 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       projectName: raw.projectName || EMPTY_PROJECT_STATE.projectName,
       defaultVoltage,
       circuitVoltages,
+      ceilingHeightMeters,
+      cableMarginPercent,
       layerVisibility: {
         ...DEFAULT_LAYER_VISIBILITY,
         ...(raw.layerVisibility || {}),
@@ -317,6 +335,8 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
     projectName: raw.projectName || EMPTY_PROJECT_STATE.projectName,
     defaultVoltage,
     circuitVoltages,
+    ceilingHeightMeters,
+    cableMarginPercent,
     layerVisibility: {
       ...DEFAULT_LAYER_VISIBILITY,
       ...(raw.layerVisibility || {}),

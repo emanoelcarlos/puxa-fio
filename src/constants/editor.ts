@@ -27,6 +27,9 @@ export const DEFAULT_TITLE_BLOCK: TitleBlockInfo = {
   date: '',
 };
 
+export const DEFAULT_CEILING_HEIGHT_METERS = 2.8;
+export const DEFAULT_CABLE_MARGIN_PERCENT = 10;
+
 export const EMPTY_PROJECT_STATE: ProjectDocument = {
   projectName: 'Projeto Elétrico',
   gridStepMeters: 0.25,
@@ -36,6 +39,8 @@ export const EMPTY_PROJECT_STATE: ProjectDocument = {
   bomByRoom: false,
   defaultVoltage: 127,
   circuitVoltages: {},
+  ceilingHeightMeters: DEFAULT_CEILING_HEIGHT_METERS,
+  cableMarginPercent: DEFAULT_CABLE_MARGIN_PERCENT,
   layerVisibility: { ...DEFAULT_LAYER_VISIBILITY },
   titleBlock: { ...DEFAULT_TITLE_BLOCK },
   images: [],

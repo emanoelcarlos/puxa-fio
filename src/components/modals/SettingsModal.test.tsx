@@ -48,4 +48,29 @@ describe('SettingsModal', () => {
     await user.click(screen.getByRole('button', { name: 'Escuro' }));
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
   });
+
+  it('updates ceiling height and cable technical margin settings (PF-21)', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE }}>
+        <SettingsModal open onClose={vi.fn()} isDark={false} onToggleTheme={vi.fn()} />
+      </ProjectProvider>
+    );
+
+    const ceilingInput = screen.getByLabelText('Pé-direito (m)') as HTMLInputElement;
+    expect(ceilingInput.value).toBe('2.80');
+    await user.clear(ceilingInput);
+    await user.type(ceilingInput, '3.2');
+
+    const marginSelect = screen.getByLabelText('Margem Técnica (%)') as HTMLSelectElement;
+    expect(marginSelect.value).toBe('10');
+    await user.selectOptions(marginSelect, '15');
+
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.ceilingHeightMeters).toBe(3.2);
+      expect(lib.projects[0].doc.cableMarginPercent).toBe(15);
+    });
+  });
 });

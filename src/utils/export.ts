@@ -1114,7 +1114,13 @@ export function buildScheduleCsvContent(
   pushRow('Potência Total (VA)', schedule.totalVA);
   pushRow('Pontos de Iluminação', schedule.lights);
   pushRow('Pontos de Tomada / Carga', schedule.outlets);
-  pushRow('Eletrodutos (m)', schedule.conduitMeters.toFixed(1).replace('.', ','));
+  pushRow('Eletrodutos Horizontais (m)', schedule.conduitHorizontalMeters.toFixed(1).replace('.', ','));
+  pushRow(
+    `Descidas/Subidas Verticais (m) [pé-direito ${schedule.ceilingHeightMeters.toFixed(2).replace('.', ',')}m]`,
+    schedule.conduitVerticalMeters.toFixed(1).replace('.', ',')
+  );
+  pushRow('Margem Técnica (%)', `${schedule.cableMarginPercent}%`);
+  pushRow('Eletrodutos Total (m)', schedule.conduitMeters.toFixed(1).replace('.', ','));
   pushRow('');
 
   pushRow('CIRCUITOS (QUADRO)');

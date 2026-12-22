@@ -57,7 +57,8 @@ describe('multi-floor utilities and consolidated schedule', () => {
     expect(allSched.totalVA).toBe(300);
     expect(allSched.lights).toBe(1);
     expect(allSched.outlets).toBe(1);
-    expect(allSched.conduitMeters).toBeCloseTo(2.0, 2);
+    expect(allSched.conduitHorizontalMeters).toBeCloseTo(2.0, 2);
+    expect(allSched.conduitMeters).toBeCloseTo(2.2, 2); // 2.0m + 10% default margin
     expect(Object.keys(allSched.circuits).sort()).toEqual(['C1', 'C2']);
     expect(Object.keys(allSched.bomByRoomMap)).toEqual(
       expect.arrayContaining(['TÉRREO — SALA', '1º PAVIMENTO — QUARTO'])

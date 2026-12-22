@@ -164,6 +164,8 @@ export interface ProjectDocument {
   bomByRoom: boolean;
   defaultVoltage: CircuitVoltage;
   circuitVoltages: Record<string, CircuitVoltage>;
+  ceilingHeightMeters?: number;
+  cableMarginPercent?: number;
   layerVisibility: LayerVisibility;
   titleBlock?: TitleBlockInfo;
   activeFloorId?: string;

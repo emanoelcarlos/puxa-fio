@@ -1,4 +1,9 @@
-import { PIXELS_PER_METER, UNASSIGNED_ROOM } from '../constants/editor';
+import {
+  DEFAULT_CABLE_MARGIN_PERCENT,
+  DEFAULT_CEILING_HEIGHT_METERS,
+  PIXELS_PER_METER,
+  UNASSIGNED_ROOM,
+} from '../constants/editor';
 import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type {
   CableSummaryEntry,
@@ -6,7 +11,13 @@ import type {
   ProjectSchedule,
   RoomNbrCompliance,
 } from '../types/editor';
-import type { CircuitVoltage, ProjectDocument, RoomTextItem, SymbolItem } from '../types/project';
+import type {
+  CircuitVoltage,
+  ConduitItem,
+  ProjectDocument,
+  RoomTextItem,
+  SymbolItem,
+} from '../types/project';
 import { getProjectFloors } from './floors';
 import { getQuadraticBezierLength } from './geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol, isOutletSymbol } from './normalize';
@@ -160,6 +171,151 @@ export function computeCircuitSizing(
   return { currentAmps, suggestedBreakerAmps, suggestedGauge, overloadWarning };
 }
 
+const ENDPOINT_SNAP_TOLERANCE_PX = 22;
+
+export function getSymbolMountingHeightMeters(
+  symbol: SymbolItem,
+  ceilingHeightMeters: number
+): number | null {
+  const meta = SYMBOL_CATALOG[symbol.type];
+  if (!meta || meta.isArch || meta.category === 'protection') return null;
+
+  switch (symbol.type) {
+    case 'light_ceiling':
+    case 'light_recessed':
+    case 'light_tubular':
+    case 'light_tubular_emb':
+    case 'light_spot':
+    case 'box_ceiling':
+    case 'sensor_presence':
+      return ceilingHeightMeters;
+
+    case 'outlet_low':
+      return 0.3;
+    case 'outlet_mid':
+    case 'outlet_tue':
+      return 1.3;
+    case 'outlet_high':
+      return 2.0;
+    case 'outlet_double':
+    case 'outlet_triple':
+      if (symbol.outletHeight === 'high') return 2.0;
+      if (symbol.outletHeight === 'mid') return 1.3;
+      return 0.3;
+
+    case 'outlet_floor':
+    case 'box_floor':
+    case 'push_bell_floor':
+      return 0;
+
+    case 'switch_simple':
+    case 'switch_bipolar':
+    case 'switch_parallel':
+    case 'switch_inter':
+    case 'switch_double':
+    case 'switch_triple':
+    case 'switch_outlet':
+    case 'push_minuteria':
+    case 'push_bell':
+    case 'dimmer':
+    case 'intercom':
+      return 1.1;
+
+    case 'light_wall':
+    case 'light_emergency':
+    case 'ac_point':
+    case 'bell_siren':
+      return Math.min(2.2, ceilingHeightMeters);
+
+    case 'qdc':
+    case 'qdc_aparente':
+    case 'qglf_embutido':
+    case 'qglf_aparente':
+    case 'meter_kwh':
+    case 'box_wall':
+      return 1.5;
+
+    case 'internet_point':
+    case 'tv_point':
+    case 'tel_ext':
+    case 'tel_int':
+    case 'motor':
+    case 'transformer':
+      return 0.3;
+
+    default:
+      return null;
+  }
+}
+
+function resolveConduitEndpointSymbol(
+  x: number,
+  y: number,
+  explicitId: string | undefined,
+  symbolById: Map<string, SymbolItem>,
+  symbols: SymbolItem[]
+): SymbolItem | null {
+  if (explicitId) {
+    const found = symbolById.get(explicitId);
+    if (found) return found;
+  }
+  let best: SymbolItem | null = null;
+  let bestDist = ENDPOINT_SNAP_TOLERANCE_PX;
+  for (const s of symbols) {
+    const meta = SYMBOL_CATALOG[s.type];
+    if (!meta || meta.isArch || meta.category === 'protection') continue;
+    const dist = Math.hypot(s.x - x, s.y - y);
+    if (dist <= bestDist) {
+      bestDist = dist;
+      best = s;
+    }
+  }
+  return best;
+}
+
+export function computeConduitVerticalMeters(
+  conduit: ConduitItem,
+  symbols: SymbolItem[],
+  ceilingHeightMeters: number,
+  symbolById?: Map<string, SymbolItem>
+): number {
+  const map = symbolById ?? new Map(symbols.map((s) => [s.id, s]));
+  const startSym = resolveConduitEndpointSymbol(
+    conduit.x1,
+    conduit.y1,
+    conduit.startSymbolId,
+    map,
+    symbols
+  );
+  const endSym = resolveConduitEndpointSymbol(
+    conduit.x2,
+    conduit.y2,
+    conduit.endSymbolId,
+    map,
+    symbols
+  );
+
+  const h1 = startSym ? getSymbolMountingHeightMeters(startSym, ceilingHeightMeters) : null;
+  const h2 = endSym ? getSymbolMountingHeightMeters(endSym, ceilingHeightMeters) : null;
+
+  if (conduit.style === 'wall') {
+    if (h1 !== null && h2 !== null) {
+      return Math.abs(h1 - h2);
+    }
+    return 0;
+  }
+
+  // Ceiling-recessed or surface-mounted runs drop down from ceiling height to each wall-mounted point
+  let vertical = 0;
+  if (h1 !== null && h1 < ceilingHeightMeters) {
+    vertical += ceilingHeightMeters - h1;
+  }
+  if (h2 !== null && h2 < ceilingHeightMeters) {
+    vertical += ceilingHeightMeters - h2;
+  }
+  return vertical;
+}
+
 export type ScheduleScope = 'active' | 'all';
 
 export function computeScheduleAndBom(
@@ -259,14 +415,30 @@ export function computeScheduleAndBom(
     };
   }
 
-  let conduitMeters = 0;
+  const ceilingHeightMeters =
+    typeof doc.ceilingHeightMeters === 'number' && Number.isFinite(doc.ceilingHeightMeters)
+      ? Math.max(2, Math.min(6, doc.ceilingHeightMeters))
+      : DEFAULT_CEILING_HEIGHT_METERS;
+  const cableMarginPercent =
+    typeof doc.cableMarginPercent === 'number' && Number.isFinite(doc.cableMarginPercent)
+      ? Math.max(0, Math.min(50, doc.cableMarginPercent))
+      : DEFAULT_CABLE_MARGIN_PERCENT;
+  const marginFactor = 1 + cableMarginPercent / 100;
+
+  let conduitHorizontalMeters = 0;
+  let conduitVerticalMeters = 0;
   const cableMap: Record<string, CableSummaryEntry> = {};
 
   for (const slice of sourceSlices) {
+    const symbolById = new Map(slice.symbols.map((s) => [s.id, s]));
     for (const c of slice.conduits) {
-      const lenM =
+      const horizM =
         getQuadraticBezierLength(c.x1, c.y1, c.cx, c.cy, c.x2, c.y2) / PIXELS_PER_METER;
-      conduitMeters += lenM;
+      const vertM = computeConduitVerticalMeters(c, slice.symbols, ceilingHeightMeters, symbolById);
+      const effectiveLenM = (horizM + vertM) * marginFactor;
+
+      conduitHorizontalMeters += horizM;
+      conduitVerticalMeters += vertM;
 
       const phase = Math.max(0, Number(c.wires?.phase) || 0);
       const neutral = Math.max(0, Number(c.wires?.neutral) || 0);
@@ -287,13 +459,17 @@ export function computeScheduleAndBom(
         };
       }
       const entry = cableMap[gauge];
-      entry.phaseMeters += lenM * phase;
-      entry.neutralMeters += lenM * neutral;
-      entry.groundMeters += lenM * ground;
-      entry.returnMeters += lenM * returnW;
-      entry.totalMeters += lenM * totalWires;
+      entry.phaseMeters += effectiveLenM * phase;
+      entry.neutralMeters += effectiveLenM * neutral;
+      entry.groundMeters += effectiveLenM * ground;
+      entry.returnMeters += effectiveLenM * returnW;
+      entry.totalMeters += effectiveLenM * totalWires;
     }
   }
+
+  const rawConduitTotal = conduitHorizontalMeters + conduitVerticalMeters;
+  const conduitMarginMeters = rawConduitTotal * (cableMarginPercent / 100);
+  const conduitMeters = rawConduitTotal + conduitMarginMeters;
 
   const parseGaugeNum = (g: string) => parseFloat(g.replace(',', '.')) || 999;
   const cables = Object.values(cableMap).sort(
@@ -332,7 +508,12 @@ export function computeScheduleAndBom(
     totalVA,
     lights,
     outlets,
+    conduitHorizontalMeters,
+    conduitVerticalMeters,
+    conduitMarginMeters,
     conduitMeters,
+    ceilingHeightMeters,
+    cableMarginPercent,
     circuits,
     cables,
     roomCompliance,

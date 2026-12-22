@@ -207,7 +207,7 @@ export function SchedulePanel({
           title="Resumo Elétrico"
           infoLines={[
             'Mostra a potência aparente total (VA) somando todas as cargas com potência definida na planta.',
-            'Contabiliza pontos de iluminação, tomadas/cargas e o comprimento real (curva Bézier) dos eletrodutos traçados.',
+            `Eletrodutos: ${schedule.conduitHorizontalMeters.toFixed(1).replace('.', ',')} m horizontais + ${schedule.conduitVerticalMeters.toFixed(1).replace('.', ',')} m de descidas/subidas (pé-direito ${schedule.ceilingHeightMeters.toFixed(2).replace('.', ',')} m)${schedule.cableMarginPercent > 0 ? ` + ${schedule.cableMarginPercent}% margem técnica` : ''}.`,
           ]}
           right={
             <span className="font-mono text-xs font-bold tabular-nums text-[#C2410C] dark:text-[#FB923C]">
@@ -398,11 +398,11 @@ export function SchedulePanel({
           <section className="py-4 space-y-2.5">
             <SectionHeader
               title="Cabeamento Estimado"
-              subtitle="Conforme bitolas definidas nos eletrodutos"
+              subtitle={`Inclui descidas (${schedule.ceilingHeightMeters.toFixed(1).replace('.', ',')}m)${schedule.cableMarginPercent > 0 ? ` + ${schedule.cableMarginPercent}% margem` : ''}`}
               infoLines={[
-                'Calcula a metragem estimada de fios multiplicando o comprimento de cada eletroduto pela quantidade de condutores configurados nele.',
+                'Multiplica o comprimento efetivo de cada eletroduto (horizontal + descidas/subidas verticais + margem técnica) pela quantidade de condutores configurados nele.',
+                `Detalhamento atual: ${schedule.conduitHorizontalMeters.toFixed(1).replace('.', ',')} m horizontais + ${schedule.conduitVerticalMeters.toFixed(1).replace('.', ',')} m verticais${schedule.cableMarginPercent > 0 ? ` + ${schedule.cableMarginPercent}% folga` : ''}. Ajuste pé-direito e margem em Configurações.`,
                 'Colunas: F = Fase, N = Neutro, T = Terra, R = Retorno (em metros).',
-                'Agrupado conforme a "Bitola do Fio" definida individualmente em cada eletroduto.',
               ]}
             />
             <table className="w-full text-left text-[11px] border-t border-slate-200 dark:border-slate-800">

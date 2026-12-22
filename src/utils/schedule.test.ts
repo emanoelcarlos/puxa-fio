@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_PROJECT_STATE, PIXELS_PER_METER, UNASSIGNED_ROOM } from '../constants/editor';
 import {
   circuitTagMatches,
+  computeConduitVerticalMeters,
   computeRoomNbrMinimums,
   computeScheduleAndBom,
   getAutoSymbolRoomName,
   getBomItemLabel,
+  getSymbolMountingHeightMeters,
   getSymbolRoomName,
   parseRoomAreaM2,
 } from './schedule';
@@ -47,6 +49,7 @@ describe('schedule and BOM utilities', () => {
   it('calculates total VA, counts, conduit length, circuits, and room BOM', () => {
     const doc = {
       ...EMPTY_PROJECT_STATE,
+      cableMarginPercent: 0,
       texts: [normalizeText({ id: 't1', x: 100, y: 100, label: 'Bedroom' })],
       symbols: [
         normalizeSymbol({ id: 's1', type: 'light_ceiling', x: 100, y: 100, circuit: 'C1', power: 100 }),
@@ -184,5 +187,70 @@ describe('schedule and BOM utilities', () => {
       installedLightingVA: 100,
       requiredLightingVA: 160,
     });
+  });
+
+  it('adds vertical conduit drops/rises based on ceiling height, mounting heights, and technical margin (PF-21)', () => {
+    const ceilingLight = normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 0, y: 0 });
+    const lowOutlet = normalizeSymbol({ id: 'o1', type: 'outlet_low', x: PIXELS_PER_METER * 2, y: 0 });
+    const wallSwitch = normalizeSymbol({ id: 'sw1', type: 'switch_simple', x: PIXELS_PER_METER * 2, y: PIXELS_PER_METER });
+
+    expect(getSymbolMountingHeightMeters(ceilingLight, 2.8)).toBe(2.8);
+    expect(getSymbolMountingHeightMeters(lowOutlet, 2.8)).toBe(0.3);
+    expect(getSymbolMountingHeightMeters(wallSwitch, 2.8)).toBe(1.1);
+
+    const ceilingRun = normalizeConduit({
+      id: 'c_ceil',
+      x1: 0,
+      y1: 0,
+      x2: PIXELS_PER_METER * 2,
+      y2: 0,
+      cx: PIXELS_PER_METER,
+      cy: 0,
+      style: 'ceiling',
+      startSymbolId: 'l1',
+      endSymbolId: 'o1',
+      gauge: '2,5mm²',
+      wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 },
+    });
+
+    // Ceiling light (0m drop) -> low outlet (2.8 - 0.3 = 2.5m drop)
+    expect(computeConduitVerticalMeters(ceilingRun, [ceilingLight, lowOutlet], 2.8)).toBeCloseTo(2.5, 4);
+
+    // Wall run between switch (1.1m) and low outlet (0.3m) -> |1.1 - 0.3| = 0.8m vertical delta
+    const wallRun = normalizeConduit({
+      id: 'c_wall',
+      x1: PIXELS_PER_METER * 2,
+      y1: 0,
+      x2: PIXELS_PER_METER * 2,
+      y2: PIXELS_PER_METER,
+      cx: PIXELS_PER_METER * 2,
+      cy: PIXELS_PER_METER * 0.5,
+      style: 'wall',
+      startSymbolId: 'o1',
+      endSymbolId: 'sw1',
+      gauge: '1,5mm²',
+      wires: { phase: 1, neutral: 0, ground: 0, returnW: 1 },
+    });
+    expect(computeConduitVerticalMeters(wallRun, [lowOutlet, wallSwitch], 2.8)).toBeCloseTo(0.8, 4);
+
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      ceilingHeightMeters: 2.8,
+      cableMarginPercent: 10,
+      symbols: [ceilingLight, lowOutlet, wallSwitch],
+      conduits: [ceilingRun, wallRun],
+    };
+
+    const schedule = computeScheduleAndBom(doc);
+    // Horizontal: 2.0 + 1.0 = 3.0m; Vertical: 2.5 + 0.8 = 3.3m; Subtotal: 6.3m; +10% margin = 6.93m
+    expect(schedule.conduitHorizontalMeters).toBeCloseTo(3.0, 3);
+    expect(schedule.conduitVerticalMeters).toBeCloseTo(3.3, 3);
+    expect(schedule.conduitMarginMeters).toBeCloseTo(0.63, 3);
+    expect(schedule.conduitMeters).toBeCloseTo(6.93, 3);
+
+    const cable25 = schedule.cables.find((c) => c.gauge === '2,5mm²');
+    // ceilingRun effective = (2.0 + 2.5) * 1.1 = 4.95m; 3 conductors => 14.85m total
+    expect(cable25?.phaseMeters).toBeCloseTo(4.95, 3);
+    expect(cable25?.totalMeters).toBeCloseTo(14.85, 3);
   });
 });

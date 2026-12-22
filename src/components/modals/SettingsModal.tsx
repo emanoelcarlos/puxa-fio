@@ -1,4 +1,9 @@
-import { DEFAULT_LAYER_VISIBILITY } from '../../constants/editor';
+import { useEffect, useState } from 'react';
+import {
+  DEFAULT_CABLE_MARGIN_PERCENT,
+  DEFAULT_CEILING_HEIGHT_METERS,
+  DEFAULT_LAYER_VISIBILITY,
+} from '../../constants/editor';
 import { useProject } from '../../context/ProjectContext';
 import type { LayerVisibility } from '../../types/project';
 import { Modal } from '../common/Modal';
@@ -21,6 +26,12 @@ interface SettingsModalProps {
 
 export function SettingsModal({ open, onClose, isDark, onToggleTheme }: SettingsModalProps) {
   const { doc, commit } = useProject();
+  const ceilingHeight = doc.ceilingHeightMeters ?? DEFAULT_CEILING_HEIGHT_METERS;
+  const [ceilingDraft, setCeilingDraft] = useState(ceilingHeight.toFixed(2));
+
+  useEffect(() => {
+    setCeilingDraft((prev) => (Number(prev) === ceilingHeight ? prev : ceilingHeight.toFixed(2)));
+  }, [ceilingHeight, open]);
 
   return (
     <Modal
@@ -132,6 +143,62 @@ export function SettingsModal({ open, onClose, isDark, onToggleTheme }: Settings
                 <option value="0.85">85%</option>
                 <option value="1.00">100%</option>
                 <option value="1.20">120%</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="space-y-1">
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Pé-direito (m)
+              </span>
+              <input
+                aria-label="Pé-direito (m)"
+                type="number"
+                min="2"
+                max="6"
+                step="0.1"
+                value={ceilingDraft}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setCeilingDraft(raw);
+                  const val = Number(raw);
+                  if (raw.trim() !== '' && Number.isFinite(val) && val >= 2 && val <= 6) {
+                    commit((d) => ({ ...d, ceilingHeightMeters: Math.round(val * 100) / 100 }));
+                  }
+                }}
+                onBlur={() => {
+                  const val = Number(ceilingDraft);
+                  if (!Number.isFinite(val) || val < 2 || val > 6) {
+                    setCeilingDraft(ceilingHeight.toFixed(2));
+                  } else {
+                    const rounded = Math.round(val * 100) / 100;
+                    setCeilingDraft(rounded.toFixed(2));
+                    if (rounded !== ceilingHeight) {
+                      commit((d) => ({ ...d, ceilingHeightMeters: rounded }));
+                    }
+                  }
+                }}
+                className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Margem Técnica (%)
+              </span>
+              <select
+                aria-label="Margem Técnica (%)"
+                value={String(doc.cableMarginPercent ?? DEFAULT_CABLE_MARGIN_PERCENT)}
+                onChange={(e) =>
+                  commit((d) => ({ ...d, cableMarginPercent: Number(e.target.value) }))
+                }
+                className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C]"
+              >
+                <option value="0">0% (exato)</option>
+                <option value="5">+5%</option>
+                <option value="10">+10% (padrão)</option>
+                <option value="15">+15%</option>
+                <option value="20">+20%</option>
               </select>
             </label>
           </div>
