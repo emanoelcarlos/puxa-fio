@@ -1,4 +1,6 @@
 import type {
+  BreakerCurve,
+  BreakerPoles,
   CircuitVoltage,
   ConduitDiameterMm,
   ConduitMaterial,
@@ -101,6 +103,12 @@ export interface CircuitSummary {
   suggestedGauge: string;
   isLightingOnly: boolean;
   overloadWarning: string | null;
+  description: string;
+  curve: BreakerCurve;
+  poles: BreakerPoles;
+  drProtected: boolean;
+  requiresDr: boolean;
+  hasSharedHighPowerTue: boolean;
 }
 
 export interface CableSummaryEntry {
@@ -143,7 +151,9 @@ export type AuditIssueKind =
   | 'orphan-light-command'
   | 'conduit-gauge-undersized'
   | 'conduit-overfilled'
-  | 'unconnected-point';
+  | 'unconnected-point'
+  | 'missing-dr-wet-area'
+  | 'shared-tue-over-10a';
 
 export interface ElectricalAuditIssue {
   id: string;

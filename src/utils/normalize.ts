@@ -6,6 +6,9 @@ import {
   EMPTY_PROJECT_STATE,
 } from '../constants/editor';
 import type {
+  BreakerCurve,
+  BreakerPoles,
+  CircuitMeta,
   ConduitDiameterMm,
   ConduitItem,
   ConduitMaterial,
@@ -258,6 +261,18 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       if (v === 127 || v === 220) circuitVoltages[k] = v;
     }
   }
+  const circuitMeta: Record<string, CircuitMeta> = {};
+  if (raw.circuitMeta && typeof raw.circuitMeta === 'object') {
+    for (const [k, v] of Object.entries(raw.circuitMeta)) {
+      if (!v || typeof v !== 'object') continue;
+      const entry: CircuitMeta = {};
+      if (typeof v.description === 'string') entry.description = v.description;
+      if (v.curve === 'B' || v.curve === 'C') entry.curve = v.curve as BreakerCurve;
+      if (v.poles === 1 || v.poles === 2 || v.poles === 3) entry.poles = v.poles as BreakerPoles;
+      if (typeof v.drProtected === 'boolean') entry.drProtected = v.drProtected;
+      circuitMeta[k] = entry;
+    }
+  }
 
   const topImages = (raw.images || []).map(normalizeImage);
   const topWalls = (raw.walls || []).map(normalizeWall);
@@ -303,6 +318,7 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       projectName: raw.projectName || EMPTY_PROJECT_STATE.projectName,
       defaultVoltage,
       circuitVoltages,
+      circuitMeta,
       ceilingHeightMeters,
       cableMarginPercent,
       layerVisibility: {
@@ -344,6 +360,7 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
     projectName: raw.projectName || EMPTY_PROJECT_STATE.projectName,
     defaultVoltage,
     circuitVoltages,
+    circuitMeta,
     ceilingHeightMeters,
     cableMarginPercent,
     layerVisibility: {

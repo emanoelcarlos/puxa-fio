@@ -367,4 +367,52 @@ describe('schedule and BOM utilities', () => {
       ])
     );
   });
+
+  it('tracks circuit metadata (description, curve, poles, DR) and flags wet-area circuits without DR and shared TUE > 10A (PF-24)', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      defaultVoltage: 127 as const,
+      circuitVoltages: { C4: 220 as const },
+      circuitMeta: {
+        C3: { description: 'Cozinha', curve: 'B' as const, poles: 1 as const, drProtected: false },
+      },
+      texts: [
+        normalizeText({ id: 't_kit', x: 50, y: 50, label: 'COZINHA' }),
+        normalizeText({ id: 't_bed', x: 300, y: 50, label: 'QUARTO' }),
+      ],
+      symbols: [
+        // Shared >10A TUE (1500VA / 127V = 11.8A) in wet area without DR
+        normalizeSymbol({ id: 'o1', type: 'outlet_tue', x: 50, y: 50, circuit: 'C3', power: 1500 }),
+        normalizeSymbol({ id: 'o2', type: 'outlet_mid', x: 60, y: 50, circuit: 'C3', power: 600 }),
+        // AC point on 220V defaults to Curve C and 2P
+        normalizeSymbol({ id: 'ac1', type: 'ac_point', x: 300, y: 50, circuit: 'C4', power: 1500 }),
+      ],
+    };
+
+    const schedule = computeScheduleAndBom(doc);
+    expect(schedule.circuits.C3).toMatchObject({
+      description: 'Cozinha',
+      curve: 'B',
+      poles: 1,
+      drProtected: false,
+      requiresDr: true,
+      hasSharedHighPowerTue: true,
+    });
+    expect(schedule.circuits.C4).toMatchObject({
+      curve: 'C',
+      poles: 2,
+      drProtected: false,
+    });
+
+    const kinds = schedule.auditIssues.map((i) => i.kind);
+    expect(kinds).toContain('missing-dr-wet-area');
+    expect(kinds).toContain('shared-tue-over-10a');
+
+    // Enabling DR clears the missing-dr-wet-area issue
+    const withDr = computeScheduleAndBom({
+      ...doc,
+      circuitMeta: { C3: { ...doc.circuitMeta.C3, drProtected: true } },
+    });
+    expect(withDr.auditIssues.map((i) => i.kind)).not.toContain('missing-dr-wet-area');
+  });
 });

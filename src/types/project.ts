@@ -21,6 +21,17 @@ export type ElementKind = 'image' | 'wall' | 'conduit' | 'symbol' | 'text';
 
 export type CircuitVoltage = 127 | 220;
 
+export type BreakerCurve = 'B' | 'C';
+
+export type BreakerPoles = 1 | 2 | 3;
+
+export interface CircuitMeta {
+  description?: string;
+  curve?: BreakerCurve;
+  poles?: BreakerPoles;
+  drProtected?: boolean;
+}
+
 export interface LayerVisibility {
   architecture: boolean;
   lighting: boolean;
@@ -170,6 +181,7 @@ export interface ProjectDocument {
   bomByRoom: boolean;
   defaultVoltage: CircuitVoltage;
   circuitVoltages: Record<string, CircuitVoltage>;
+  circuitMeta?: Record<string, CircuitMeta>;
   ceilingHeightMeters?: number;
   cableMarginPercent?: number;
   layerVisibility: LayerVisibility;

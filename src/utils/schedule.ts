@@ -15,6 +15,8 @@ import type {
   RoomNbrCompliance,
 } from '../types/editor';
 import type {
+  BreakerCurve,
+  BreakerPoles,
   CircuitVoltage,
   ConduitDiameterMm,
   ConduitItem,
@@ -464,6 +466,12 @@ function isConnectablePointSymbol(symbol: SymbolItem): boolean {
   return true;
 }
 
+export function isWetAreaRoom(roomName: string): boolean {
+  return /banh|lavabo|\bwc\b|cozinh|servi[cç]|lavand|extern|varand|sacad|garag|quintal|piscin|churras/i.test(
+    roomName
+  );
+}
+
 export function computeElectricalAudit(
   slices: Array<{
     prefix: string;
@@ -609,6 +617,40 @@ export function computeElectricalAudit(
     }
   }
 
+  // 4. Circuit-level NBR 5410 protection checks (DR in wet areas & shared TUE > 10A)
+  for (const [ck, c] of Object.entries(circuits)) {
+    const circuitSymbols: SelectionRef[] = [];
+    for (const slice of slices) {
+      for (const s of slice.symbols) {
+        if ((Number(s.power) || 0) > 0 && s.circuit === ck) {
+          circuitSymbols.push({ id: s.id, kind: 'symbol' });
+        }
+      }
+    }
+
+    if (c.hasSharedHighPowerTue) {
+      issues.push({
+        id: `tue_shared_${ck}`,
+        kind: 'shared-tue-over-10a',
+        severity: 'error',
+        title: `Carga acima de 10 A compartilhada (${ck})`,
+        detail: 'NBR 5410 exige circuito independente para equipamentos acima de 10 A',
+        targets: circuitSymbols,
+      });
+    }
+
+    if (c.requiresDr && !c.drProtected) {
+      issues.push({
+        id: `dr_missing_${ck}`,
+        kind: 'missing-dr-wet-area',
+        severity: 'warning',
+        title: `Circuito ${ck} em área molhada sem DR`,
+        detail: 'NBR 5410 exige proteção IDR (30 mA) — ative DR nas propriedades do circuito',
+        targets: circuitSymbols,
+      });
+    }
+  }
+
   return issues;
 }
 
@@ -621,7 +663,17 @@ export function computeScheduleAndBom(
   let totalVA = 0;
   let lights = 0;
   let outlets = 0;
-  const rawCircuits: Record<string, { points: number; va: number; hasNonLighting: boolean }> = {};
+  const rawCircuits: Record<
+    string,
+    {
+      points: number;
+      va: number;
+      hasNonLighting: boolean;
+      hasMotorOrAc: boolean;
+      hasWetAreaPoint: boolean;
+      maxSinglePointVA: number;
+    }
+  > = {};
   const bom: Record<string, number> = {};
   const bomByRoomMap: Record<string, Record<string, number>> = {};
 
@@ -686,11 +738,22 @@ export function computeScheduleAndBom(
       if (isOutletSymbol(s.type) || s.type === 'switch_outlet' || s.type === 'ac_point') outlets++;
       if (power > 0 && s.circuit) {
         if (!rawCircuits[s.circuit]) {
-          rawCircuits[s.circuit] = { points: 0, va: 0, hasNonLighting: false };
+          rawCircuits[s.circuit] = {
+            points: 0,
+            va: 0,
+            hasNonLighting: false,
+            hasMotorOrAc: false,
+            hasWetAreaPoint: false,
+            maxSinglePointVA: 0,
+          };
         }
-        rawCircuits[s.circuit].points += 1;
-        rawCircuits[s.circuit].va += power;
-        if (!isLight) rawCircuits[s.circuit].hasNonLighting = true;
+        const rc = rawCircuits[s.circuit];
+        rc.points += 1;
+        rc.va += power;
+        if (!isLight) rc.hasNonLighting = true;
+        if (s.type === 'ac_point' || s.type === 'motor') rc.hasMotorOrAc = true;
+        if (!isLight && isWetAreaRoom(baseRoom)) rc.hasWetAreaPoint = true;
+        if (power > rc.maxSinglePointVA) rc.maxSinglePointVA = power;
       }
     }
   }
@@ -702,11 +765,27 @@ export function computeScheduleAndBom(
     const voltage: CircuitVoltage = override === 127 || override === 220 ? override : defaultVoltage;
     const isLightingOnly = !entry.hasNonLighting;
     const sizing = computeCircuitSizing(entry.va, voltage, entry.points, isLightingOnly);
+    const meta = doc.circuitMeta?.[key];
+    const defaultCurve: BreakerCurve = entry.hasMotorOrAc ? 'C' : 'B';
+    const curve: BreakerCurve = meta?.curve === 'B' || meta?.curve === 'C' ? meta.curve : defaultCurve;
+    const defaultPoles: BreakerPoles = voltage === 220 ? 2 : 1;
+    const poles: BreakerPoles =
+      meta?.poles === 1 || meta?.poles === 2 || meta?.poles === 3 ? meta.poles : defaultPoles;
+    const drProtected = Boolean(meta?.drProtected);
+    const requiresDr = entry.hasWetAreaPoint;
+    const hasSharedHighPowerTue = entry.points > 1 && entry.maxSinglePointVA / voltage > 10;
+
     circuits[key] = {
       points: entry.points,
       va: entry.va,
       voltage,
       isLightingOnly,
+      description: meta?.description?.trim() || '',
+      curve,
+      poles,
+      drProtected,
+      requiresDr,
+      hasSharedHighPowerTue,
       ...sizing,
     };
   }

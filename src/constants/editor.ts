@@ -39,6 +39,7 @@ export const EMPTY_PROJECT_STATE: ProjectDocument = {
   bomByRoom: false,
   defaultVoltage: 127,
   circuitVoltages: {},
+  circuitMeta: {},
   ceilingHeightMeters: DEFAULT_CEILING_HEIGHT_METERS,
   cableMarginPercent: DEFAULT_CABLE_MARGIN_PERCENT,
   layerVisibility: { ...DEFAULT_LAYER_VISIBILITY },

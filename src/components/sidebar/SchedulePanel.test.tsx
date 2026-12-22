@@ -299,4 +299,35 @@ describe('SchedulePanel', () => {
     await user.click(cmdBtn);
     expect(setSelectedItems).toHaveBeenCalledWith([{ id: 'sw1', kind: 'symbol' }]);
   });
+
+  it('edits circuit description, breaker curve, poles, and DR protection inline (PF-24)', async () => {
+    const user = userEvent.setup();
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      texts: [normalizeText({ id: 't1', x: 50, y: 50, label: 'BANHEIRO' })],
+      symbols: [
+        normalizeSymbol({ id: 'o1', type: 'outlet_mid', x: 50, y: 50, circuit: 'C2', power: 600 }),
+      ],
+    };
+
+    render(
+      <ProjectProvider initialDoc={doc}>
+        <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
+      </ProjectProvider>
+    );
+
+    // Wet-area warning is visible before enabling DR
+    expect(screen.getByText(/Circuito C2 em área molhada sem DR/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Editar circuito C2' }));
+    await user.type(screen.getByLabelText('Descrição do circuito C2'), 'Tomadas Banho');
+    await user.selectOptions(screen.getByLabelText('Curva do circuito C2'), 'C');
+    await user.selectOptions(screen.getByLabelText('Polos do circuito C2'), '2');
+    await user.click(screen.getByLabelText('Proteção DR do circuito C2'));
+
+    expect(screen.getByText('Tomadas Banho')).toBeInTheDocument();
+    expect(screen.getByText('2P-C')).toBeInTheDocument();
+    expect(screen.getByText('DR')).toBeInTheDocument();
+    expect(screen.queryByText(/Circuito C2 em área molhada sem DR/i)).not.toBeInTheDocument();
+  });
 });

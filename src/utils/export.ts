@@ -1124,7 +1124,19 @@ export function buildScheduleCsvContent(
   pushRow('');
 
   pushRow('CIRCUITOS (QUADRO)');
-  pushRow('Circuito', 'Tensão (V)', 'Pontos', 'Potência (VA)', 'Corrente (A)', 'Disjuntor Sugerido (A)', 'Bitola Mínima');
+  pushRow(
+    'Circuito',
+    'Tensão (V)',
+    'Pontos',
+    'Potência (VA)',
+    'Corrente (A)',
+    'Disjuntor Sugerido (A)',
+    'Bitola Mínima',
+    'Curva',
+    'Polos',
+    'DR (30mA)',
+    'Descrição'
+  );
   const circuitKeys = Object.keys(schedule.circuits).sort();
   if (circuitKeys.length === 0) {
     pushRow('Nenhum circuito definido');
@@ -1138,7 +1150,11 @@ export function buildScheduleCsvContent(
         c.va,
         c.currentAmps.toFixed(1).replace('.', ','),
         c.suggestedBreakerAmps,
-        c.suggestedGauge
+        c.suggestedGauge,
+        c.curve,
+        `${c.poles}P`,
+        c.drProtected ? 'Sim' : 'Não',
+        c.description
       );
     }
   }
