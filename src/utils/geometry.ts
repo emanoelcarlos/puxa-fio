@@ -666,6 +666,109 @@ export function resizeWallLengthMeters(wall: WallItem, nextMeters: number): Pick
   };
 }
 
+export function computeWallEndByLengthMeters(
+  start: Point2D,
+  cursor: Point2D,
+  meters: number
+): Point2D {
+  const safeMeters = Math.max(0.05, Math.min(200, meters));
+  const dx = cursor.x - start.x;
+  const dy = cursor.y - start.y;
+  const len = Math.hypot(dx, dy);
+  const ux = len > 1e-6 ? dx / len : 1;
+  const uy = len > 1e-6 ? dy / len : 0;
+  const lenPx = safeMeters * PIXELS_PER_METER;
+  return {
+    x: Math.round((start.x + ux * lenPx) * 100) / 100,
+    y: Math.round((start.y + uy * lenPx) * 100) / 100,
+  };
+}
+
+export function snapToWallEndpointOrEdge(
+  walls: WallItem[],
+  pt: Point2D,
+  endpointTolerance = 14,
+  edgeTolerance = 10
+): Point2D | null {
+  let bestEndpoint: Point2D | null = null;
+  let bestEndDist = endpointTolerance;
+
+  for (const w of walls) {
+    const d1 = Math.hypot(pt.x - w.x1, pt.y - w.y1);
+    if (d1 <= bestEndDist) {
+      bestEndDist = d1;
+      bestEndpoint = { x: w.x1, y: w.y1 };
+    }
+    const d2 = Math.hypot(pt.x - w.x2, pt.y - w.y2);
+    if (d2 <= bestEndDist) {
+      bestEndDist = d2;
+      bestEndpoint = { x: w.x2, y: w.y2 };
+    }
+  }
+  if (bestEndpoint) return bestEndpoint;
+
+  let bestEdge: Point2D | null = null;
+  let bestEdgeDist = edgeTolerance;
+  for (const w of walls) {
+    const dx = w.x2 - w.x1;
+    const dy = w.y2 - w.y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1) continue;
+    let t = ((pt.x - w.x1) * dx + (pt.y - w.y1) * dy) / lenSq;
+    t = Math.max(0, Math.min(1, t));
+    const px = w.x1 + t * dx;
+    const py = w.y1 + t * dy;
+    const d = Math.hypot(pt.x - px, pt.y - py);
+    if (d <= bestEdgeDist) {
+      bestEdgeDist = d;
+      bestEdge = { x: px, y: py };
+    }
+  }
+  return bestEdge;
+}
+
+export interface WallJunctionPoint {
+  x: number;
+  y: number;
+  thickness: number;
+  color: string;
+}
+
+export function findWallJunctionPoints(
+  walls: WallItem[],
+  tolerance = 4
+): WallJunctionPoint[] {
+  const junctions: WallJunctionPoint[] = [];
+  const seen = new Set<string>();
+
+  const register = (x: number, y: number, thickness: number, color: string) => {
+    const key = `${Math.round(x / 2)}:${Math.round(y / 2)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    junctions.push({ x, y, thickness, color });
+  };
+
+  for (let i = 0; i < walls.length; i++) {
+    const a = walls[i];
+    const endpoints: Point2D[] = [
+      { x: a.x1, y: a.y1 },
+      { x: a.x2, y: a.y2 },
+    ];
+    for (const ep of endpoints) {
+      for (let j = 0; j < walls.length; j++) {
+        if (i === j) continue;
+        const b = walls[j];
+        if (distToSegment(ep.x, ep.y, b.x1, b.y1, b.x2, b.y2) <= tolerance) {
+          register(ep.x, ep.y, Math.max(a.thickness || 8, b.thickness || 8), a.color || b.color || '');
+          break;
+        }
+      }
+    }
+  }
+
+  return junctions;
+}
+
 export function getQuadraticBezierLength(
   x1: number,
   y1: number,

@@ -22,6 +22,7 @@ import type {
 import type { LayerVisibility, SelectionRef } from '../../types/project';
 import { computeSmartGuides } from '../../utils/alignment';
 import {
+  computeWallEndByLengthMeters,
   constrainToOrthoAngle,
   expandSelectionWithGroups,
   findNearestElectricalSymbol,
@@ -35,6 +36,7 @@ import {
   isElementLocked,
   selectElementsInRect,
   snapPointToGrid,
+  snapToWallEndpointOrEdge,
   syncConduitsForMovedSymbols,
 } from '../../utils/geometry';
 import { uid } from '../../utils/id';
@@ -56,7 +58,7 @@ const LAYER_OPTIONS: Array<[keyof LayerVisibility, string]> = [
 const TOOL_HINTS: Partial<Record<EditorTool, string>> = {
   ruler: 'Régua: clique e arraste para medir distância em metros',
   area: 'Área: clique e arraste para medir m²',
-  wall: 'Parede: clique e arraste para desenhar (Shift: trava 45°/90°)',
+  wall: 'Parede: clique para polilinha contínua ou digite metros + Enter (Esc finaliza, Shift trava 45°/90°)',
   conduit: 'Eletroduto: clique e arraste entre dois pontos (Shift: trava 45°/90°)',
   text: 'Cômodo: clique na planta para inserir um rótulo de ambiente',
   pan: 'Mover: arraste um elemento ou o fundo vazio para mover a tela',
@@ -143,6 +145,9 @@ export function EditorCanvas({
     p1: Point2D;
     p2: Point2D;
   } | null>(null);
+  const [wallLengthDraft, setWallLengthDraft] = useState('');
+  const wallLengthDraftRef = useRef('');
+  const wallChainOriginRef = useRef<Point2D | null>(null);
   const [layersOpen, setLayersOpen] = useState(false);
   const layersPopoverRef = useRef<HTMLDivElement | null>(null);
   const dragSnapshotPushedRef = useRef(false);
@@ -198,8 +203,96 @@ export function EditorCanvas({
   }, [canvasRef, draw, leftHiddenDesktop, rightHiddenDesktop]);
 
   useEffect(() => {
+    if (tool !== 'wall') {
+      wallLengthDraftRef.current = '';
+      setWallLengthDraft('');
+      wallChainOriginRef.current = null;
+      if (interactRef.current.isDrawing) {
+        interactRef.current.isDrawing = false;
+        interactRef.current.drawStart = null;
+      }
+    }
     draw();
-  }, [draw, selectedItems, tool, calibration]);
+  }, [draw, interactRef, selectedItems, tool, calibration]);
+
+  // Direct numeric length input while drawing polyline walls (PF-32)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag && ['INPUT', 'SELECT', 'TEXTAREA'].includes(activeTag)) return;
+
+      const it = interactRef.current;
+      if (it.tool !== 'wall' || !it.isDrawing || !it.drawStart) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === 'Escape') {
+        wallLengthDraftRef.current = '';
+        setWallLengthDraft('');
+        wallChainOriginRef.current = null;
+        it.isDrawing = false;
+        it.drawStart = null;
+        it.snapTarget = null;
+        draw();
+        return;
+      }
+
+      if (/^[0-9.,]$/.test(e.key)) {
+        e.preventDefault();
+        const prev = wallLengthDraftRef.current;
+        if ((e.key === '.' || e.key === ',') && (prev.includes('.') || prev.includes(','))) {
+          return;
+        }
+        const next = `${prev}${e.key}`.slice(0, 8);
+        wallLengthDraftRef.current = next;
+        setWallLengthDraft(next);
+        return;
+      }
+
+      if (e.key === 'Backspace' && wallLengthDraftRef.current.length > 0) {
+        e.preventDefault();
+        const next = wallLengthDraftRef.current.slice(0, -1);
+        wallLengthDraftRef.current = next;
+        setWallLengthDraft(next);
+        return;
+      }
+
+      if (e.key === 'Enter' && wallLengthDraftRef.current.trim().length > 0) {
+        e.preventDefault();
+        const parsed = parseFloat(wallLengthDraftRef.current.replace(',', '.'));
+        if (!Number.isNaN(parsed) && parsed >= 0.05) {
+          const p1 = it.drawStart;
+          const p2 = computeWallEndByLengthMeters(p1, it.mouseWorld, parsed);
+          const wall = normalizeWall({
+            id: uid('wall'),
+            x1: p1.x,
+            y1: p1.y,
+            x2: p2.x,
+            y2: p2.y,
+            thickness: 8,
+            color: '',
+          });
+          commit((d) => ({ ...d, walls: [...d.walls, wall] }));
+          setSelectedItems([{ id: wall.id, kind: 'wall' }]);
+
+          const origin = wallChainOriginRef.current;
+          if (origin && Math.hypot(p2.x - origin.x, p2.y - origin.y) <= 4) {
+            it.isDrawing = false;
+            it.drawStart = null;
+            wallChainOriginRef.current = null;
+          } else {
+            it.drawStart = p2;
+            it.mouseWorld = p2;
+          }
+          draw();
+        }
+        wallLengthDraftRef.current = '';
+        setWallLengthDraft('');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [commit, draw, interactRef, setSelectedItems]);
 
   const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     onCloseContextMenu();
@@ -380,23 +473,62 @@ export function EditorCanvas({
       it.marqueeStart = rawWorld;
       it.marqueeEnd = rawWorld;
       draw();
-    } else if (it.tool === 'wall' || it.tool === 'conduit') {
-      it.isDrawing = true;
-      if (it.tool === 'conduit') {
-        const snapSym = findNearestElectricalSymbol(doc.symbols, rawWorld);
-        drawStartSymbolIdRef.current = snapSym?.id;
-        drawEndSymbolIdRef.current = snapSym?.id;
-        const startPt = snapSym ? { x: snapSym.x, y: snapSym.y } : snapped;
-        it.drawStart = startPt;
-        it.mouseWorld = startPt;
-        it.snapTarget = snapSym ? { x: snapSym.x, y: snapSym.y } : null;
+    } else if (it.tool === 'wall') {
+      const wallSnap = snapToWallEndpointOrEdge(doc.walls, rawWorld);
+      const clickPt = wallSnap || snapped;
+      if (it.isDrawing && it.drawStart) {
+        const p2 = e.shiftKey
+          ? snapPointToGrid(
+              constrainToOrthoAngle(it.drawStart, rawWorld),
+              doc.gridStepMeters,
+              doc.snapEnabled
+            )
+          : clickPt;
+        if (Math.hypot(p2.x - it.drawStart.x, p2.y - it.drawStart.y) >= 8) {
+          const wall = normalizeWall({
+            id: uid('wall'),
+            x1: it.drawStart.x,
+            y1: it.drawStart.y,
+            x2: p2.x,
+            y2: p2.y,
+            thickness: 8,
+            color: '',
+          });
+          commit((d) => ({ ...d, walls: [...d.walls, wall] }));
+          setSelectedItems([{ id: wall.id, kind: 'wall' }]);
+          const origin = wallChainOriginRef.current;
+          if (origin && Math.hypot(p2.x - origin.x, p2.y - origin.y) <= 6) {
+            it.isDrawing = false;
+            it.drawStart = null;
+            wallChainOriginRef.current = null;
+          } else {
+            it.drawStart = p2;
+            it.mouseWorld = p2;
+          }
+          wallLengthDraftRef.current = '';
+          setWallLengthDraft('');
+        }
       } else {
-        drawStartSymbolIdRef.current = undefined;
-        drawEndSymbolIdRef.current = undefined;
-        it.drawStart = snapped;
-        it.mouseWorld = snapped;
-        it.snapTarget = null;
+        it.isDrawing = true;
+        it.drawStart = clickPt;
+        it.mouseWorld = clickPt;
+        it.snapTarget = wallSnap;
+        wallChainOriginRef.current = clickPt;
+        wallLengthDraftRef.current = '';
+        setWallLengthDraft('');
       }
+      drawStartSymbolIdRef.current = undefined;
+      drawEndSymbolIdRef.current = undefined;
+      draw();
+    } else if (it.tool === 'conduit') {
+      it.isDrawing = true;
+      const snapSym = findNearestElectricalSymbol(doc.symbols, rawWorld);
+      drawStartSymbolIdRef.current = snapSym?.id;
+      drawEndSymbolIdRef.current = snapSym?.id;
+      const startPt = snapSym ? { x: snapSym.x, y: snapSym.y } : snapped;
+      it.drawStart = startPt;
+      it.mouseWorld = startPt;
+      it.snapTarget = snapSym ? { x: snapSym.x, y: snapSym.y } : null;
       draw();
     } else if (it.tool === 'text') {
       const nextText = normalizeText({
@@ -483,6 +615,19 @@ export function EditorCanvas({
         `${formatMeters(it.mouseWorld.x / PIXELS_PER_METER)}m , ${formatMeters(it.mouseWorld.y / PIXELS_PER_METER)}m`
       );
       if (!it.isDrawing) draw();
+    } else if (it.tool === 'wall' && !it.isPanning) {
+      const wallSnap = !e.shiftKey ? snapToWallEndpointOrEdge(doc.walls, rawWorld) : null;
+      if (wallSnap) {
+        it.snapTarget = wallSnap;
+        it.mouseWorld = wallSnap;
+      } else {
+        it.snapTarget = null;
+        it.mouseWorld = activeDrawPoint;
+      }
+      setCursorCoords(
+        `${formatMeters(it.mouseWorld.x / PIXELS_PER_METER)}m , ${formatMeters(it.mouseWorld.y / PIXELS_PER_METER)}m`
+      );
+      draw();
     } else {
       if (it.snapTarget && !it.isDragging) {
         it.snapTarget = null;
@@ -818,11 +963,11 @@ export function EditorCanvas({
     }
 
     if (it.isDrawing) {
-      it.isDrawing = false;
       const p1 = it.drawStart;
       const p2 = it.mouseWorld;
-      if (p1 && p2 && Math.hypot(p2.x - p1.x, p2.y - p1.y) >= 8) {
-        if (it.tool === 'wall') {
+      if (it.tool === 'wall') {
+        // Supports both drag-draw and click-click polyline chaining
+        if (p1 && p2 && Math.hypot(p2.x - p1.x, p2.y - p1.y) >= 8) {
           const wall = normalizeWall({
             id: uid('wall'),
             x1: p1.x,
@@ -834,25 +979,41 @@ export function EditorCanvas({
           });
           commit((d) => ({ ...d, walls: [...d.walls, wall] }));
           setSelectedItems([{ id: wall.id, kind: 'wall' }]);
-        } else if (it.tool === 'conduit') {
-          const conduit = normalizeConduit({
-            id: uid('cond'),
-            x1: p1.x,
-            y1: p1.y,
-            x2: p2.x,
-            y2: p2.y,
-            cx: (p1.x + p2.x) / 2,
-            cy: (p1.y + p2.y) / 2 - 18,
-            style: 'ceiling',
-            circuit: 'C1',
-            gauge: '2,5mm²',
-            wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 },
-            startSymbolId: drawStartSymbolIdRef.current,
-            endSymbolId: drawEndSymbolIdRef.current,
-          });
-          commit((d) => ({ ...d, conduits: [...d.conduits, conduit] }));
-          setSelectedItems([{ id: conduit.id, kind: 'conduit' }]);
+          const origin = wallChainOriginRef.current;
+          if (origin && Math.hypot(p2.x - origin.x, p2.y - origin.y) <= 6) {
+            it.isDrawing = false;
+            it.drawStart = null;
+            wallChainOriginRef.current = null;
+          } else {
+            it.drawStart = p2;
+            it.mouseWorld = p2;
+          }
+          wallLengthDraftRef.current = '';
+          setWallLengthDraft('');
         }
+        draw();
+        return;
+      }
+
+      it.isDrawing = false;
+      if (p1 && p2 && Math.hypot(p2.x - p1.x, p2.y - p1.y) >= 8 && it.tool === 'conduit') {
+        const conduit = normalizeConduit({
+          id: uid('cond'),
+          x1: p1.x,
+          y1: p1.y,
+          x2: p2.x,
+          y2: p2.y,
+          cx: (p1.x + p2.x) / 2,
+          cy: (p1.y + p2.y) / 2 - 18,
+          style: 'ceiling',
+          circuit: 'C1',
+          gauge: '2,5mm²',
+          wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 },
+          startSymbolId: drawStartSymbolIdRef.current,
+          endSymbolId: drawEndSymbolIdRef.current,
+        });
+        commit((d) => ({ ...d, conduits: [...d.conduits, conduit] }));
+        setSelectedItems([{ id: conduit.id, kind: 'conduit' }]);
       }
       drawStartSymbolIdRef.current = undefined;
       drawEndSymbolIdRef.current = undefined;
@@ -902,10 +1063,30 @@ export function EditorCanvas({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onWheel={handleWheel}
+        onDoubleClick={() => {
+          const it = interactRef.current;
+          if (it.tool === 'wall' && it.isDrawing) {
+            it.isDrawing = false;
+            it.drawStart = null;
+            wallChainOriginRef.current = null;
+            wallLengthDraftRef.current = '';
+            setWallLengthDraft('');
+            draw();
+          }
+        }}
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
           onContextMenu={(e) => {
             e.preventDefault();
+            if (interactRef.current.tool === 'wall' && interactRef.current.isDrawing) {
+              interactRef.current.isDrawing = false;
+              interactRef.current.drawStart = null;
+              wallChainOriginRef.current = null;
+              wallLengthDraftRef.current = '';
+              setWallLengthDraft('');
+              draw();
+              return;
+            }
             onOpenContextMenu({
               x: Math.min(e.clientX, window.innerWidth - 210),
               y: Math.min(e.clientY, window.innerHeight - 280),
@@ -942,6 +1123,14 @@ export function EditorCanvas({
                 {cursorCoords}
               </span>
             </div>
+
+            {tool === 'wall' && wallLengthDraft && (
+              <div className="bg-slate-900 text-white border border-[#EA580C] px-2.5 py-1 rounded-lg text-[11px] font-mono tabular-nums shadow-xs flex items-center gap-1.5">
+                <span className="text-slate-300 font-sans">Medida:</span>
+                <strong className="text-[#FB923C]">{wallLengthDraft} m</strong>
+                <span className="text-[10px] text-slate-400 font-sans">(Enter)</span>
+              </div>
+            )}
 
             {tool === 'ruler' && measuredRulerLine && (
               <button

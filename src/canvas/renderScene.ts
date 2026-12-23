@@ -13,6 +13,7 @@ import type {
   WallItem,
 } from '../types/project';
 import {
+  findWallJunctionPoints,
   formatMeters,
   getAllLayeredItems,
   getConduitLabelPos,
@@ -772,6 +773,20 @@ export function renderScene(
 
   const selectedSet = new Set(interaction.selectedItems.map((i) => `${i.kind}:${i.id}`));
   const isSelected = (id: string, kind: ElementKind) => selectedSet.has(`${kind}:${id}`);
+
+  if (doc.layerVisibility?.architecture !== false && doc.walls.length >= 2) {
+    const junctions = findWallJunctionPoints(doc.walls);
+    if (junctions.length > 0) {
+      ctx.save();
+      if (highlightedCircuit) ctx.globalAlpha = 0.5;
+      for (const j of junctions) {
+        const half = j.thickness / 2;
+        ctx.fillStyle = j.color || (isDark ? '#e2e8f0' : '#0f172a');
+        ctx.fillRect(j.x - half, j.y - half, j.thickness, j.thickness);
+      }
+      ctx.restore();
+    }
+  }
 
   for (const entry of getAllLayeredItems(doc)) {
     if (!isLayeredItemVisible(entry, doc.layerVisibility)) continue;

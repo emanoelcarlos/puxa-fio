@@ -86,6 +86,7 @@ export function useEditorShortcuts({
         e.preventDefault();
         interactRef.current.spacePressed = true;
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (interactRef.current.isDrawing && interactRef.current.tool === 'wall') return;
         e.preventDefault();
         deleteSelected();
       } else if (

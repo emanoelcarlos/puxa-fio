@@ -638,6 +638,13 @@ function EditorWorkspace() {
   );
 
   const handleEscape = useCallback(() => {
+    if (interactRef.current.isDrawing) {
+      interactRef.current.isDrawing = false;
+      interactRef.current.drawStart = null;
+      interactRef.current.snapTarget = null;
+      draw();
+      return;
+    }
     if (calibration) {
       setCalibration(null);
       return;
@@ -655,7 +662,7 @@ function EditorWorkspace() {
       return;
     }
     setSelectedItems([]);
-  }, [calibration, exportOpen, projectsOpen, settingsOpen, aboutOpen, contextMenu, highlightedCircuit]);
+  }, [calibration, draw, exportOpen, projectsOpen, settingsOpen, aboutOpen, contextMenu, highlightedCircuit]);
 
   const handleTriggerImage = useCallback(() => {
     imageInputRef.current?.click();

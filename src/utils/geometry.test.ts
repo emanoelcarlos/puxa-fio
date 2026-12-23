@@ -5,11 +5,13 @@ import {
   calibrateReferenceImageScale,
   computePolygonAreaM2,
   computePolygonPerimeterM,
+  computeWallEndByLengthMeters,
   constrainToOrthoAngle,
   createRectPolygon,
   distToSegment,
   expandSelectionWithGroups,
   findNearestElectricalSymbol,
+  findWallJunctionPoints,
   getAllLayeredItems,
   getConduitLabelPos,
   getDimensionLinePoints,
@@ -26,6 +28,7 @@ import {
   selectElementsInRect,
   snapPointToGrid,
   snapToNearestWall,
+  snapToWallEndpointOrEdge,
   syncConduitsForMovedSymbols,
 } from './geometry';
 import {
@@ -522,5 +525,29 @@ describe('geometry utilities', () => {
       layerVisibility: { ...doc.layerVisibility, dimensions: false },
     };
     expect(hitTestElements(hiddenDoc, { x: 150, y: 120 })).toBeNull();
+  });
+
+  it('computes exact wall endpoints from numeric length, snaps to L/T wall junctions, and detects junctions (PF-32)', () => {
+    // 3.5m along +X at 60px/m = 210px
+    const end = computeWallEndByLengthMeters({ x: 100, y: 100 }, { x: 250, y: 100 }, 3.5);
+    expect(end).toEqual({ x: 310, y: 100 });
+
+    const w1 = normalizeWall({ id: 'w1', x1: 60, y1: 60, x2: 300, y2: 60 });
+    const w2 = normalizeWall({ id: 'w2', x1: 300, y1: 60, x2: 300, y2: 240 });
+    const w3 = normalizeWall({ id: 'w3', x1: 180, y1: 60, x2: 180, y2: 180 });
+
+    // Snaps to wall endpoint (L corner)
+    expect(snapToWallEndpointOrEdge([w1], { x: 294, y: 65 })).toEqual({ x: 300, y: 60 });
+    // Snaps to wall edge (T junction)
+    expect(snapToWallEndpointOrEdge([w1], { x: 180, y: 66 })).toEqual({ x: 180, y: 60 });
+
+    // Detects both L corner at (300,60) and T junction at (180,60)
+    const junctions = findWallJunctionPoints([w1, w2, w3]);
+    expect(junctions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ x: 300, y: 60 }),
+        expect.objectContaining({ x: 180, y: 60 }),
+      ])
+    );
   });
 });
