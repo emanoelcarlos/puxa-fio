@@ -7,6 +7,7 @@ import { Header } from './components/layout/Header';
 import { LeftSidebar } from './components/layout/LeftSidebar';
 import { RightSidebar } from './components/layout/RightSidebar';
 import { AboutModal } from './components/modals/AboutModal';
+import { BudgetModal } from './components/modals/BudgetModal';
 import { ExportModal } from './components/modals/ExportModal';
 import { PdfImportModal } from './components/modals/PdfImportModal';
 import { ProjectsModal } from './components/modals/ProjectsModal';
@@ -105,6 +106,7 @@ function EditorWorkspace() {
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [singleLineOpen, setSingleLineOpen] = useState(false);
+  const [budgetOpen, setBudgetOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [includeBomPng, setIncludeBomPng] = useState(true);
   const [bomByRoomPng, setBomByRoomPng] = useState(false);
@@ -874,6 +876,7 @@ function EditorWorkspace() {
           onStartImageCalibration={startImageCalibration}
           onCancelImageCalibration={cancelImageCalibration}
           onOpenSingleLine={() => setSingleLineOpen(true)}
+          onOpenBudget={() => setBudgetOpen(true)}
           onOpenAbout={() => setAboutOpen(true)}
           showToast={showToast}
         />
@@ -1033,6 +1036,12 @@ function EditorWorkspace() {
       <SingleLineModal
         open={singleLineOpen}
         onClose={() => setSingleLineOpen(false)}
+        showToast={showToast}
+      />
+
+      <BudgetModal
+        open={budgetOpen}
+        onClose={() => setBudgetOpen(false)}
         showToast={showToast}
       />
 

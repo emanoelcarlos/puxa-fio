@@ -194,6 +194,7 @@ export interface ProjectDocument {
   demandFactor?: number;
   ceilingHeightMeters?: number;
   cableMarginPercent?: number;
+  unitPricesBrl?: Record<string, number>;
   layerVisibility: LayerVisibility;
   titleBlock?: TitleBlockInfo;
   activeFloorId?: string;

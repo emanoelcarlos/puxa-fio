@@ -113,6 +113,7 @@ interface SchedulePanelProps {
   highlightedCircuit?: string | null;
   onToggleHighlightCircuit?: (circuit: string | null) => void;
   onOpenSingleLine?: () => void;
+  onOpenBudget?: () => void;
   showToast: (msg: string) => void;
 }
 
@@ -121,6 +122,7 @@ export function SchedulePanel({
   highlightedCircuit = null,
   onToggleHighlightCircuit,
   onOpenSingleLine,
+  onOpenBudget,
   showToast,
 }: SchedulePanelProps) {
   const { doc, commit } = useProject();
@@ -1118,6 +1120,18 @@ export function SchedulePanel({
               </li>
             ))}
           </ul>
+        )}
+
+        {onOpenBudget && bomEntries.length > 0 && (
+          <div className="px-3.5 pt-2">
+            <button
+              type="button"
+              onClick={onOpenBudget}
+              className="w-full py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#EA580C] hover:text-[#C2410C] dark:hover:text-[#FB923C] text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition"
+            >
+              Orçamento & Lista Comercial (R$)
+            </button>
+          </div>
         )}
       </section>
     </div>

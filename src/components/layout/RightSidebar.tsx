@@ -27,6 +27,7 @@ interface RightSidebarProps {
   onStartImageCalibration: (imageId: string) => void;
   onCancelImageCalibration: () => void;
   onOpenSingleLine?: () => void;
+  onOpenBudget?: () => void;
   onOpenAbout: () => void;
   showToast: (msg: string) => void;
 }
@@ -51,6 +52,7 @@ export function RightSidebar({
   onStartImageCalibration,
   onCancelImageCalibration,
   onOpenSingleLine,
+  onOpenBudget,
   onOpenAbout,
   showToast,
 }: RightSidebarProps) {
@@ -121,6 +123,7 @@ export function RightSidebar({
             highlightedCircuit={highlightedCircuit}
             onToggleHighlightCircuit={onToggleHighlightCircuit}
             onOpenSingleLine={onOpenSingleLine}
+            onOpenBudget={onOpenBudget}
             showToast={showToast}
           />
         )}

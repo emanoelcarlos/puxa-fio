@@ -270,6 +270,15 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
     raw.cableMarginPercent !== undefined && Number.isFinite(rawMargin) && rawMargin >= 0 && rawMargin <= 50
       ? Math.round(rawMargin)
       : DEFAULT_CABLE_MARGIN_PERCENT;
+  const unitPricesBrl: Record<string, number> = {};
+  if (raw.unitPricesBrl && typeof raw.unitPricesBrl === 'object') {
+    for (const [k, v] of Object.entries(raw.unitPricesBrl)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n >= 0) {
+        unitPricesBrl[k] = Math.round(n * 100) / 100;
+      }
+    }
+  }
   const circuitVoltages: Record<string, 127 | 220> = {};
   if (raw.circuitVoltages && typeof raw.circuitVoltages === 'object') {
     for (const [k, v] of Object.entries(raw.circuitVoltages)) {
@@ -357,6 +366,7 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       demandFactor,
       ceilingHeightMeters,
       cableMarginPercent,
+      unitPricesBrl,
       layerVisibility: {
         ...DEFAULT_LAYER_VISIBILITY,
         ...(raw.layerVisibility || {}),
@@ -401,6 +411,7 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
     demandFactor,
     ceilingHeightMeters,
     cableMarginPercent,
+    unitPricesBrl,
     layerVisibility: {
       ...DEFAULT_LAYER_VISIBILITY,
       ...(raw.layerVisibility || {}),
