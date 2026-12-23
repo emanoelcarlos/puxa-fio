@@ -86,6 +86,10 @@ export function computeFloorWorldBounds(doc: ProjectDocument): WorldBounds {
     include(img.x, img.y);
     include(img.x + img.width, img.y + img.height);
   }
+  for (const dim of doc.dimensions || []) {
+    include(dim.x1, dim.y1);
+    include(dim.x2, dim.y2);
+  }
 
   if (!Number.isFinite(minX)) {
     return { minX: 0, minY: 0, maxX: 600, maxY: 400 };

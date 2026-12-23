@@ -12,6 +12,7 @@ import {
   getUsedSymbolTypes,
 } from './export';
 import { computeScheduleAndBom } from './schedule';
+import { normalizeDimension } from './normalize';
 
 const approxMeasure = (value: string) => value.length * 7.2;
 
@@ -221,5 +222,32 @@ describe('export utilities', () => {
     expect(hiddenSvg).not.toContain('data-symbol-type="light_ceiling"');
     expect(hiddenSvg).not.toContain('data-conduit-wires=');
     expect(hiddenSvg).toContain('data-symbol-type="outlet_low"');
+  });
+
+  it('renders permanent dimensions in SVG export and respects the dimensions layer toggle (PF-31)', () => {
+    const dim = normalizeDimension({
+      id: 'dim_svg_1',
+      x1: 60,
+      y1: 100,
+      x2: 240,
+      y2: 100,
+      offsetPx: 20,
+    });
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      dimensions: [dim],
+    };
+
+    const svg = buildProjectSvgMarkup(doc, { scale: 1, offsetX: 0, offsetY: 0 }, 800, 600);
+    expect(svg).toContain('data-dimension-id="dim_svg_1"');
+    expect(svg).toContain('3,00 m');
+
+    const hiddenSvg = buildProjectSvgMarkup(
+      { ...doc, layerVisibility: { ...doc.layerVisibility, dimensions: false } },
+      { scale: 1, offsetX: 0, offsetY: 0 },
+      800,
+      600
+    );
+    expect(hiddenSvg).not.toContain('data-dimension-id="dim_svg_1"');
   });
 });

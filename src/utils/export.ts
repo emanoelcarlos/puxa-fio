@@ -4,8 +4,10 @@ import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type { ProjectSchedule, ViewportState } from '../types/editor';
 import type { ProjectDocument } from '../types/project';
 import {
+  formatMeters,
   getAllLayeredItems,
   getConduitLabelPos,
+  getDimensionLinePoints,
   getSymbolLabelPos,
   getSymbolLabelText,
   getSymbolScale,
@@ -1050,6 +1052,36 @@ export function buildProjectSvgMarkup(
             `<text x="${text.x}" y="${text.y + 13}" text-anchor="middle" font-size="9.5" font-weight="500" fill="#64748b">${escapeXml(text.area)}</text>`
           );
         }
+        break;
+      }
+
+      case 'dimension': {
+        const dim = entry.item;
+        const geom = getDimensionLinePoints(dim);
+        if (geom.lengthPx < 1) break;
+        const stroke = dim.color || '#475569';
+        const extSign = dim.offsetPx >= 0 ? 1 : -1;
+        const overshoot = 5 * extSign;
+        const tickAngle = geom.angleRad + Math.PI / 4;
+        const tx = Math.cos(tickAngle) * 4.5;
+        const ty = Math.sin(tickAngle) * 4.5;
+        let deg = (geom.angleRad * 180) / Math.PI;
+        if (deg > 90 || deg <= -90) deg += 180;
+        const label =
+          dim.customLabel && dim.customLabel.trim()
+            ? dim.customLabel.trim()
+            : `${formatMeters(geom.lengthMeters).replace('.', ',')} m`;
+
+        lines.push(
+          `<g data-dimension-id="${escapeXml(dim.id)}" stroke="${stroke}" stroke-width="1.1">`,
+          `<line x1="${dim.x1}" y1="${dim.y1}" x2="${geom.a.x + geom.nx * overshoot}" y2="${geom.a.y + geom.ny * overshoot}"/>`,
+          `<line x1="${dim.x2}" y1="${dim.y2}" x2="${geom.b.x + geom.nx * overshoot}" y2="${geom.b.y + geom.ny * overshoot}"/>`,
+          `<line x1="${geom.a.x}" y1="${geom.a.y}" x2="${geom.b.x}" y2="${geom.b.y}"/>`,
+          `<line x1="${geom.a.x - tx}" y1="${geom.a.y - ty}" x2="${geom.a.x + tx}" y2="${geom.a.y + ty}" stroke-width="1.5"/>`,
+          `<line x1="${geom.b.x - tx}" y1="${geom.b.y - ty}" x2="${geom.b.x + tx}" y2="${geom.b.y + ty}" stroke-width="1.5"/>`,
+          `<text x="${geom.mid.x}" y="${geom.mid.y - 3}" text-anchor="middle" transform="rotate(${deg.toFixed(1)} ${geom.mid.x} ${geom.mid.y})" font-size="9.5" font-weight="600" stroke="none" fill="#0f172a">${escapeXml(label)}</text>`,
+          `</g>`
+        );
         break;
       }
     }

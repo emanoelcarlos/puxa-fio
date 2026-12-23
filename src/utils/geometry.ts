@@ -3,6 +3,7 @@ import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type { DragHandle, LayeredItem, Point2D } from '../types/editor';
 import type {
   ConduitItem,
+  DimensionItem,
   LayerVisibility,
   ProjectDocument,
   ReferenceImageItem,
@@ -221,6 +222,8 @@ export function isLayeredItemVisible(entry: LayeredItem, visibility?: LayerVisib
       return visibility.conduits;
     case 'text':
       return visibility.rooms;
+    case 'dimension':
+      return visibility.dimensions !== false;
     case 'symbol':
       return isSymbolVisible(entry.item, visibility);
   }
@@ -249,7 +252,39 @@ export function isElementLocked(doc: ProjectDocument, ref: SelectionRef): boolea
       return Boolean(doc.texts.find((i) => i.id === ref.id)?.locked);
     case 'image':
       return Boolean(doc.images.find((i) => i.id === ref.id)?.locked);
+    case 'dimension':
+      return Boolean((doc.dimensions || []).find((i) => i.id === ref.id)?.locked);
   }
+}
+
+export function getDimensionLinePoints(dim: DimensionItem): {
+  a: Point2D;
+  b: Point2D;
+  mid: Point2D;
+  nx: number;
+  ny: number;
+  lengthPx: number;
+  lengthMeters: number;
+  angleRad: number;
+} {
+  const dx = dim.x2 - dim.x1;
+  const dy = dim.y2 - dim.y1;
+  const lengthPx = Math.hypot(dx, dy);
+  const nx = lengthPx > 1e-6 ? -dy / lengthPx : 0;
+  const ny = lengthPx > 1e-6 ? dx / lengthPx : -1;
+  const off = Number.isFinite(dim.offsetPx) ? dim.offsetPx : 18;
+  const a = { x: dim.x1 + nx * off, y: dim.y1 + ny * off };
+  const b = { x: dim.x2 + nx * off, y: dim.y2 + ny * off };
+  return {
+    a,
+    b,
+    mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    nx,
+    ny,
+    lengthPx,
+    lengthMeters: lengthPx / PIXELS_PER_METER,
+    angleRad: Math.atan2(dy, dx),
+  };
 }
 
 export function hitTestSelectedHandle(
@@ -264,6 +299,7 @@ export function hitTestSelectedHandle(
     selectedItems.filter((i) => i.kind === 'conduit').map((i) => i.id)
   );
   const selectedWalls = new Set(selectedItems.filter((i) => i.kind === 'wall').map((i) => i.id));
+  const selectedDims = new Set(selectedItems.filter((i) => i.kind === 'dimension').map((i) => i.id));
 
   for (let i = doc.symbols.length - 1; i >= 0; i--) {
     const sym = doc.symbols[i];
@@ -302,6 +338,25 @@ export function hitTestSelectedHandle(
     }
     if (Math.hypot(worldPt.x - wall.x2, worldPt.y - wall.y2) <= 9) {
       return { type: 'wall-p2', wallId: wall.id };
+    }
+  }
+
+  const dims = doc.dimensions || [];
+  for (let i = dims.length - 1; i >= 0; i--) {
+    const dim = dims[i];
+    if (!selectedDims.has(dim.id) || dim.locked) continue;
+    const geom = getDimensionLinePoints(dim);
+    if (
+      Math.hypot(worldPt.x - dim.x1, worldPt.y - dim.y1) <= 9 ||
+      Math.hypot(worldPt.x - geom.a.x, worldPt.y - geom.a.y) <= 9
+    ) {
+      return { type: 'dim-p1', dimId: dim.id };
+    }
+    if (
+      Math.hypot(worldPt.x - dim.x2, worldPt.y - dim.y2) <= 9 ||
+      Math.hypot(worldPt.x - geom.b.x, worldPt.y - geom.b.y) <= 9
+    ) {
+      return { type: 'dim-p2', dimId: dim.id };
     }
   }
 
@@ -435,6 +490,9 @@ export function getAllLayeredItems(doc: ProjectDocument): LayeredItem[] {
   doc.conduits.forEach((item, idx) => list.push({ kind: 'conduit', item, order: item.zIndex ?? 200 + idx }));
   doc.symbols.forEach((item, idx) => list.push({ kind: 'symbol', item, order: item.zIndex ?? 300 + idx }));
   doc.texts.forEach((item, idx) => list.push({ kind: 'text', item, order: item.zIndex ?? 400 + idx }));
+  (doc.dimensions || []).forEach((item, idx) =>
+    list.push({ kind: 'dimension', item, order: item.zIndex ?? 450 + idx })
+  );
   return list.sort((a, b) => a.order - b.order);
 }
 
@@ -552,6 +610,16 @@ export function hitTestElements(doc: ProjectDocument, worldPt: Point2D): Selecti
     }
     if (kind === 'text' && Math.abs(worldPt.x - item.x) < 55 && Math.abs(worldPt.y - item.y) < 18) {
       return { id: item.id, kind };
+    }
+    if (kind === 'dimension') {
+      const geom = getDimensionLinePoints(item);
+      if (
+        distToSegment(worldPt.x, worldPt.y, geom.a.x, geom.a.y, geom.b.x, geom.b.y) < 10 ||
+        distToSegment(worldPt.x, worldPt.y, item.x1, item.y1, geom.a.x, geom.a.y) < 8 ||
+        distToSegment(worldPt.x, worldPt.y, item.x2, item.y2, geom.b.x, geom.b.y) < 8
+      ) {
+        return { id: item.id, kind };
+      }
     }
     if (
       kind === 'image' &&
@@ -899,6 +967,19 @@ export function selectElementsInRect(
         const t = entry.item;
         if (rectsIntersect(t.x - 36, t.y - 10, t.x + 36, t.y + 10, minX, minY, maxX, maxY)) {
           addRef({ id: t.id, kind: 'text' });
+        }
+        break;
+      }
+
+      case 'dimension': {
+        const d = entry.item;
+        const geom = getDimensionLinePoints(d);
+        if (
+          segmentIntersectsRect(geom.a.x, geom.a.y, geom.b.x, geom.b.y, minX, minY, maxX, maxY) ||
+          segmentIntersectsRect(d.x1, d.y1, geom.a.x, geom.a.y, minX, minY, maxX, maxY) ||
+          segmentIntersectsRect(d.x2, d.y2, geom.b.x, geom.b.y, minX, minY, maxX, maxY)
+        ) {
+          addRef({ id: d.id, kind: 'dimension' });
         }
         break;
       }

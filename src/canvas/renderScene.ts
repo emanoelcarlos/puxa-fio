@@ -4,6 +4,7 @@ import { SYMBOL_CATALOG } from '../constants/symbolCatalog';
 import type { CanvasInteractionState, ViewportState } from '../types/editor';
 import type {
   ConduitItem,
+  DimensionItem,
   ElementKind,
   ProjectDocument,
   ReferenceImageItem,
@@ -15,6 +16,7 @@ import {
   formatMeters,
   getAllLayeredItems,
   getConduitLabelPos,
+  getDimensionLinePoints,
   getRotateHandlePos,
   getSymbolLabelPos,
   getSymbolLabelText,
@@ -407,6 +409,94 @@ function drawRoomTextItem(
   ctx.restore();
 }
 
+function drawDimensionItem(
+  ctx: CanvasRenderingContext2D,
+  item: DimensionItem,
+  selected: boolean,
+  isDark: boolean
+): void {
+  const geom = getDimensionLinePoints(item);
+  if (geom.lengthPx < 1) return;
+
+  const strokeColor = selected
+    ? item.locked
+      ? '#f59e0b'
+      : '#EA580C'
+    : item.color || (isDark ? '#94a3b8' : '#475569');
+  const extSign = item.offsetPx >= 0 ? 1 : -1;
+  const overshoot = 5 * extSign;
+
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = selected ? 1.5 : 1.1;
+
+  // Extension lines from anchor points to offset dimension line
+  ctx.beginPath();
+  ctx.moveTo(item.x1, item.y1);
+  ctx.lineTo(geom.a.x + geom.nx * overshoot, geom.a.y + geom.ny * overshoot);
+  ctx.moveTo(item.x2, item.y2);
+  ctx.lineTo(geom.b.x + geom.nx * overshoot, geom.b.y + geom.ny * overshoot);
+  ctx.stroke();
+
+  // Main dimension line
+  ctx.beginPath();
+  ctx.moveTo(geom.a.x, geom.a.y);
+  ctx.lineTo(geom.b.x, geom.b.y);
+  ctx.stroke();
+
+  // Architectural 45° tick marks at endpoints
+  const tickLen = 4.5;
+  const tickAngle = geom.angleRad + Math.PI / 4;
+  const tx = Math.cos(tickAngle) * tickLen;
+  const ty = Math.sin(tickAngle) * tickLen;
+  ctx.lineWidth = selected ? 1.9 : 1.5;
+  ctx.beginPath();
+  ctx.moveTo(geom.a.x - tx, geom.a.y - ty);
+  ctx.lineTo(geom.a.x + tx, geom.a.y + ty);
+  ctx.moveTo(geom.b.x - tx, geom.b.y - ty);
+  ctx.lineTo(geom.b.x + tx, geom.b.y + ty);
+  ctx.stroke();
+
+  // Rotated upright dimension label
+  const label =
+    item.customLabel && item.customLabel.trim()
+      ? item.customLabel.trim()
+      : `${formatMeters(geom.lengthMeters).replace('.', ',')} m`;
+  let textAngle = geom.angleRad;
+  if (textAngle > Math.PI / 2 || textAngle <= -Math.PI / 2) {
+    textAngle += Math.PI;
+  }
+
+  ctx.save();
+  ctx.translate(geom.mid.x, geom.mid.y);
+  ctx.rotate(textAngle);
+  ctx.font = '600 9.5px "JetBrains Mono", monospace';
+  const tw = ctx.measureText(label).width;
+  ctx.fillStyle = isDark ? '#020617' : '#f8fafc';
+  ctx.fillRect(-tw / 2 - 3, -12, tw + 6, 12);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = selected ? strokeColor : isDark ? '#e2e8f0' : '#0f172a';
+  ctx.fillText(label, 0, -3);
+  ctx.restore();
+
+  if (selected) {
+    if (item.locked) {
+      drawLockBadge(ctx, geom.mid.x, geom.mid.y);
+    } else {
+      ctx.fillStyle = '#EA580C';
+      [
+        { x: item.x1, y: item.y1 },
+        { x: item.x2, y: item.y2 },
+      ].forEach((pt) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+  }
+  ctx.restore();
+}
+
 function drawOverlays(
   ctx: CanvasRenderingContext2D,
   view: ViewportState,
@@ -731,6 +821,9 @@ export function renderScene(
         break;
       case 'text':
         drawRoomTextItem(ctx, entry.item, selected, isDark);
+        break;
+      case 'dimension':
+        drawDimensionItem(ctx, entry.item, selected, isDark);
         break;
     }
 

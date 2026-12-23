@@ -14,6 +14,7 @@ const LAYER_TOGGLES: Array<[keyof LayerVisibility, string]> = [
   ['outlets', 'Tomadas / Quadros'],
   ['conduits', 'Eletrodutos'],
   ['rooms', 'Cômodos'],
+  ['dimensions', 'Cotas'],
   ['images', 'Imagem de Ref.'],
 ];
 

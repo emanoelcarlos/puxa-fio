@@ -11,6 +11,7 @@ export function extractFloorContent(doc: ProjectDocument): Omit<ProjectFloor, 'i
     symbols: doc.symbols,
     conduits: doc.conduits,
     texts: doc.texts,
+    dimensions: doc.dimensions || [],
     groups: doc.groups,
   };
 }
@@ -74,6 +75,7 @@ export function switchProjectFloor(doc: ProjectDocument, targetFloorId: string):
     symbols: target.symbols,
     conduits: target.conduits,
     texts: target.texts,
+    dimensions: target.dimensions || [],
     groups: target.groups,
   };
 }
@@ -107,6 +109,7 @@ export function addProjectFloor(
     symbols: [],
     conduits: [],
     texts: [],
+    dimensions: [],
     groups: [],
   };
 
@@ -119,6 +122,7 @@ export function addProjectFloor(
     symbols: newFloor.symbols,
     conduits: newFloor.conduits,
     texts: newFloor.texts,
+    dimensions: newFloor.dimensions || [],
     groups: newFloor.groups,
   };
 }
@@ -162,6 +166,7 @@ export function deleteProjectFloor(doc: ProjectDocument, floorId: string): Proje
     symbols: nextActive.symbols,
     conduits: nextActive.conduits,
     texts: nextActive.texts,
+    dimensions: nextActive.dimensions || [],
     groups: nextActive.groups,
   };
 }

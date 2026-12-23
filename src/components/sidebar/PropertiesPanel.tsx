@@ -134,6 +134,10 @@ export function PropertiesPanel({
         return doc.texts.find((x) => x.id === ref.id) as DocumentElementByKind<K> | undefined;
       case 'image':
         return doc.images.find((x) => x.id === ref.id) as DocumentElementByKind<K> | undefined;
+      case 'dimension':
+        return (doc.dimensions || []).find((x) => x.id === ref.id) as
+          | DocumentElementByKind<K>
+          | undefined;
     }
   };
 
@@ -164,6 +168,8 @@ export function PropertiesPanel({
           return { ...d, texts: apply(d.texts) };
         case 'image':
           return { ...d, images: apply(d.images) };
+        case 'dimension':
+          return { ...d, dimensions: apply(d.dimensions || []) };
         default:
           return d;
       }
@@ -176,7 +182,8 @@ export function PropertiesPanel({
     doc.walls.filter((i) => i.locked).length +
     doc.conduits.filter((i) => i.locked).length +
     doc.texts.filter((i) => i.locked).length +
-    doc.images.filter((i) => i.locked).length;
+    doc.images.filter((i) => i.locked).length +
+    (doc.dimensions || []).filter((i) => i.locked).length;
 
   const handleUnlockAll = () => {
     if (onUnlockAll) {
@@ -190,6 +197,7 @@ export function PropertiesPanel({
       conduits: d.conduits.map((i) => (i.locked ? { ...i, locked: false } : i)),
       texts: d.texts.map((i) => (i.locked ? { ...i, locked: false } : i)),
       images: d.images.map((i) => (i.locked ? { ...i, locked: false } : i)),
+      dimensions: (d.dimensions || []).map((i) => (i.locked ? { ...i, locked: false } : i)),
     }));
   };
 
@@ -207,6 +215,9 @@ export function PropertiesPanel({
       conduits: d.conduits.map((i) => (keys.has(`conduit:${i.id}`) ? { ...i, locked: nextLocked } : i)),
       texts: d.texts.map((i) => (keys.has(`text:${i.id}`) ? { ...i, locked: nextLocked } : i)),
       images: d.images.map((i) => (keys.has(`image:${i.id}`) ? { ...i, locked: nextLocked } : i)),
+      dimensions: (d.dimensions || []).map((i) =>
+        keys.has(`dimension:${i.id}`) ? { ...i, locked: nextLocked } : i
+      ),
     }));
   };
 
@@ -443,6 +454,13 @@ export function PropertiesPanel({
       }
       case 'image':
         return 'Imagem de Referência';
+      case 'dimension': {
+        const dim = findObj({ kind: 'dimension', id: singleRef.id })!;
+        const lenM = (Math.hypot(dim.x2 - dim.x1, dim.y2 - dim.y1) / PIXELS_PER_METER)
+          .toFixed(2)
+          .replace('.', ',');
+        return `Cota (${lenM} m)`;
+      }
     }
   };
 
@@ -460,6 +478,8 @@ export function PropertiesPanel({
         return 'Parede';
       case 'image':
         return 'Imagem de Referência';
+      case 'dimension':
+        return 'Cota Permanente';
     }
   };
 
@@ -1089,6 +1109,60 @@ export function PropertiesPanel({
                   )}
                 </div>
               )}
+              <LayerOrderControls onChangeLayer={onChangeLayer} />
+            </div>
+          );
+        })()}
+
+      {singleRef.kind === 'dimension' &&
+        (() => {
+          const dim = findObj({ kind: 'dimension', id: singleRef.id })!;
+          const lenM = (Math.hypot(dim.x2 - dim.x1, dim.y2 - dim.y1) / PIXELS_PER_METER)
+            .toFixed(2)
+            .replace('.', ',');
+          return (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs py-1 border-b border-slate-200 dark:border-slate-800">
+                <span className="text-slate-500">Medida real</span>
+                <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                  {lenM} m
+                </span>
+              </div>
+              <div>
+                <label htmlFor="dim-custom-label" className="block text-[11px] text-slate-500 mb-1">
+                  Texto personalizado (opcional)
+                </label>
+                <input
+                  id="dim-custom-label"
+                  type="text"
+                  placeholder={`${lenM} m (automático)`}
+                  value={dim.customLabel ?? ''}
+                  onChange={(e) =>
+                    updateItem('dimension', dim.id, {
+                      customLabel: e.target.value || undefined,
+                    })
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+                  <label htmlFor="dim-offset-px">Afastamento da linha</label>
+                  <span className="font-mono tabular-nums">{Math.round(dim.offsetPx)} px</span>
+                </div>
+                <input
+                  id="dim-offset-px"
+                  type="range"
+                  min="-80"
+                  max="80"
+                  step="2"
+                  value={dim.offsetPx}
+                  onChange={(e) =>
+                    updateItem('dimension', dim.id, { offsetPx: Number(e.target.value) })
+                  }
+                  className="w-full accent-[#EA580C]"
+                />
+              </div>
               <LayerOrderControls onChangeLayer={onChangeLayer} />
             </div>
           );

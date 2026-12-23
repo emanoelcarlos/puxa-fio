@@ -17,7 +17,7 @@ export type ConduitMaterial = 'corrugated' | 'rigid';
 
 export type OutletHeight = 'low' | 'mid' | 'high';
 
-export type ElementKind = 'image' | 'wall' | 'conduit' | 'symbol' | 'text';
+export type ElementKind = 'image' | 'wall' | 'conduit' | 'symbol' | 'text' | 'dimension';
 
 export type CircuitVoltage = 127 | 220;
 
@@ -45,6 +45,7 @@ export interface LayerVisibility {
   conduits: boolean;
   rooms: boolean;
   images: boolean;
+  dimensions?: boolean;
 }
 
 export interface TitleBlockInfo {
@@ -159,6 +160,19 @@ export interface ReferenceImageItem {
   zIndex?: number;
 }
 
+export interface DimensionItem {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  offsetPx: number;
+  customLabel?: string;
+  color: string;
+  locked?: boolean;
+  zIndex?: number;
+}
+
 export interface SelectionRef {
   id: string;
   kind: ElementKind;
@@ -177,6 +191,7 @@ export interface ProjectFloor {
   symbols: SymbolItem[];
   conduits: ConduitItem[];
   texts: RoomTextItem[];
+  dimensions?: DimensionItem[];
   groups: ElementGroup[];
 }
 
@@ -204,5 +219,6 @@ export interface ProjectDocument {
   symbols: SymbolItem[];
   conduits: ConduitItem[];
   texts: RoomTextItem[];
+  dimensions?: DimensionItem[];
   groups: ElementGroup[];
 }

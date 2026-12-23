@@ -60,7 +60,9 @@ export type DragHandle =
   | { type: 'conduit-p1'; conduitId: string }
   | { type: 'conduit-p2'; conduitId: string }
   | { type: 'wall-p1'; wallId: string }
-  | { type: 'wall-p2'; wallId: string };
+  | { type: 'wall-p2'; wallId: string }
+  | { type: 'dim-p1'; dimId: string }
+  | { type: 'dim-p2'; dimId: string };
 
 export interface CanvasInteractionState {
   tool: EditorTool;
@@ -94,7 +96,8 @@ export type LayeredItem =
   | { kind: 'wall'; item: ProjectDocument['walls'][number]; order: number }
   | { kind: 'conduit'; item: ProjectDocument['conduits'][number]; order: number }
   | { kind: 'symbol'; item: ProjectDocument['symbols'][number]; order: number }
-  | { kind: 'text'; item: ProjectDocument['texts'][number]; order: number };
+  | { kind: 'text'; item: ProjectDocument['texts'][number]; order: number }
+  | { kind: 'dimension'; item: NonNullable<ProjectDocument['dimensions']>[number]; order: number };
 
 export interface CircuitSummary {
   points: number;
@@ -233,4 +236,6 @@ export type DocumentElementByKind<K extends ElementKind> = K extends 'image'
   ? ProjectDocument['conduits'][number]
   : K extends 'symbol'
   ? ProjectDocument['symbols'][number]
-  : ProjectDocument['texts'][number];
+  : K extends 'text'
+  ? ProjectDocument['texts'][number]
+  : NonNullable<ProjectDocument['dimensions']>[number];

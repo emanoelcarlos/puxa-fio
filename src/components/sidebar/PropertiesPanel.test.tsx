@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_PROJECT_STATE } from '../../constants/editor';
 import { ProjectProvider } from '../../context/ProjectContext';
-import { normalizeConduit, normalizeSymbol, normalizeWall } from '../../utils/normalize';
+import {
+  normalizeConduit,
+  normalizeDimension,
+  normalizeSymbol,
+  normalizeWall,
+} from '../../utils/normalize';
 import { loadProjectLibrary } from '../../utils/projectStorage';
 import { PropertiesPanel } from './PropertiesPanel';
 
@@ -317,5 +322,39 @@ describe('PropertiesPanel', () => {
       expect(lib.projects[0].doc.conduits[0].diameterMm).toBe(25);
     });
     expect(screen.queryByText('Acima do limite NBR 5410')).not.toBeInTheDocument();
+  });
+
+  it('edits permanent dimension custom label and displays measured length (PF-31)', async () => {
+    const user = userEvent.setup();
+    const dim = normalizeDimension({
+      id: 'dim1',
+      x1: 0,
+      y1: 0,
+      x2: 180,
+      y2: 0,
+      offsetPx: 18,
+    });
+
+    render(
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE, dimensions: [dim] }}>
+        <PropertiesPanel
+          selectedItems={[{ id: 'dim1', kind: 'dimension' }]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('Cota (3,00 m)')).toBeInTheDocument();
+    const labelInput = screen.getByLabelText('Texto personalizado (opcional)');
+    await user.type(labelInput, 'Vão 3,00m');
+
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.dimensions?.[0].customLabel).toBe('Vão 3,00m');
+    });
   });
 });

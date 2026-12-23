@@ -156,6 +156,8 @@ function EditorWorkspace() {
             return doc.texts.some((x) => x.id === ref.id);
           case 'image':
             return doc.images.some((x) => x.id === ref.id);
+          case 'dimension':
+            return (doc.dimensions || []).some((x) => x.id === ref.id);
         }
       });
       return valid.length === prev.length ? prev : valid;
@@ -237,6 +239,10 @@ function EditorWorkspace() {
     });
     doc.symbols.forEach((s) => expand(s.x, s.y, 30));
     doc.texts.forEach((t) => expand(t.x, t.y, 50));
+    (doc.dimensions || []).forEach((d) => {
+      expand(d.x1, d.y1, 24);
+      expand(d.x2, d.y2, 24);
+    });
 
     if (!Number.isFinite(minX)) {
       viewRef.current = { scale: 1, offsetX: 60, offsetY: 50 };
@@ -374,6 +380,7 @@ function EditorWorkspace() {
         })),
       texts: d.texts.filter((t) => !toDelete.has(`text:${t.id}`)),
       images: d.images.filter((img) => !toDelete.has(`image:${img.id}`)),
+      dimensions: (d.dimensions || []).filter((dim) => !toDelete.has(`dimension:${dim.id}`)),
       groups: d.groups
         .map((g) => ({
           ...g,
@@ -447,6 +454,11 @@ function EditorWorkspace() {
               ? { ...w, x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy }
               : w
           ),
+          dimensions: (d.dimensions || []).map((dim) =>
+            selKeys.has(`dimension:${dim.id}`) && !dim.locked
+              ? { ...dim, x1: dim.x1 + dx, y1: dim.y1 + dy, x2: dim.x2 + dx, y2: dim.y2 + dy }
+              : dim
+          ),
           conduits: syncedConduits,
         };
       });
@@ -494,6 +506,9 @@ function EditorWorkspace() {
       conduits: d.conduits.map((c) => (keys.has(`conduit:${c.id}`) ? { ...c, locked: nextLocked } : c)),
       texts: d.texts.map((t) => (keys.has(`text:${t.id}`) ? { ...t, locked: nextLocked } : t)),
       images: d.images.map((img) => (keys.has(`image:${img.id}`) ? { ...img, locked: nextLocked } : img)),
+      dimensions: (d.dimensions || []).map((dim) =>
+        keys.has(`dimension:${dim.id}`) ? { ...dim, locked: nextLocked } : dim
+      ),
     }));
     showToast(nextLocked ? 'Elemento(s) bloqueado(s)' : 'Elemento(s) desbloqueado(s)');
   }, [doc, selectedItems, commit, showToast]);
@@ -506,6 +521,7 @@ function EditorWorkspace() {
       conduits: d.conduits.map((c) => (c.locked ? { ...c, locked: false } : c)),
       texts: d.texts.map((t) => (t.locked ? { ...t, locked: false } : t)),
       images: d.images.map((img) => (img.locked ? { ...img, locked: false } : img)),
+      dimensions: (d.dimensions || []).map((dim) => (dim.locked ? { ...dim, locked: false } : dim)),
     }));
     showToast('Todos os elementos foram desbloqueados');
   }, [commit, showToast]);
@@ -573,6 +589,7 @@ function EditorWorkspace() {
           conduits: withZ('conduit', d.conduits),
           symbols: withZ('symbol', d.symbols),
           texts: withZ('text', d.texts),
+          dimensions: withZ('dimension', d.dimensions || []),
         };
       });
     },

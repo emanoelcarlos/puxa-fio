@@ -1,5 +1,6 @@
 import type {
   ConduitItem,
+  DimensionItem,
   ElementGroup,
   ProjectDocument,
   ReferenceImageItem,
@@ -15,6 +16,7 @@ export interface ClipboardPayload {
   walls: WallItem[];
   conduits: ConduitItem[];
   texts: RoomTextItem[];
+  dimensions?: DimensionItem[];
   images: ReferenceImageItem[];
   groups: ElementGroup[];
 }
@@ -30,16 +32,20 @@ export function extractSelectionPayload(
   const walls = doc.walls.filter((w) => selKeys.has(`wall:${w.id}`)).map((w) => structuredClone(w));
   const conduits = doc.conduits.filter((c) => selKeys.has(`conduit:${c.id}`)).map((c) => structuredClone(c));
   const texts = doc.texts.filter((t) => selKeys.has(`text:${t.id}`)).map((t) => structuredClone(t));
+  const dimensions = (doc.dimensions || [])
+    .filter((dim) => selKeys.has(`dimension:${dim.id}`))
+    .map((dim) => structuredClone(dim));
   const images = doc.images.filter((img) => selKeys.has(`image:${img.id}`)).map((img) => structuredClone(img));
 
-  const totalCount = symbols.length + walls.length + conduits.length + texts.length + images.length;
+  const totalCount =
+    symbols.length + walls.length + conduits.length + texts.length + dimensions.length + images.length;
   if (totalCount === 0) return null;
 
   const groups = doc.groups
     .filter((g) => g.members.length > 1 && g.members.every((m) => selKeys.has(`${m.kind}:${m.id}`)))
     .map((g) => structuredClone(g));
 
-  return { symbols, walls, conduits, texts, images, groups };
+  return { symbols, walls, conduits, texts, dimensions, images, groups };
 }
 
 export function pasteClipboardPayload(
@@ -94,6 +100,20 @@ export function pasteClipboardPayload(
     return { ...structuredClone(t), id: newId, x: t.x + offsetPx, y: t.y + offsetPx };
   });
 
+  const nextDimensions = (payload.dimensions || []).map((dim) => {
+    const newId = uid('dim');
+    idMap.set(`dimension:${dim.id}`, newId);
+    newSelection.push({ id: newId, kind: 'dimension' });
+    return {
+      ...structuredClone(dim),
+      id: newId,
+      x1: dim.x1 + offsetPx,
+      y1: dim.y1 + offsetPx,
+      x2: dim.x2 + offsetPx,
+      y2: dim.y2 + offsetPx,
+    };
+  });
+
   const nextImages = payload.images.map((img) => {
     const newId = uid('img');
     idMap.set(`image:${img.id}`, newId);
@@ -126,6 +146,7 @@ export function pasteClipboardPayload(
       walls: [...doc.walls, ...nextWalls],
       conduits: [...doc.conduits, ...nextConduits],
       texts: [...doc.texts, ...nextTexts],
+      dimensions: [...(doc.dimensions || []), ...nextDimensions],
       images: [...doc.images, ...nextImages],
       groups: [...doc.groups, ...nextGroups],
     },

@@ -12,6 +12,7 @@ import {
   findNearestElectricalSymbol,
   getAllLayeredItems,
   getConduitLabelPos,
+  getDimensionLinePoints,
   getQuadraticBezierLength,
   getRotateHandlePos,
   getSymbolLabelText,
@@ -27,7 +28,13 @@ import {
   snapToNearestWall,
   syncConduitsForMovedSymbols,
 } from './geometry';
-import { normalizeConduit, normalizeSymbol, normalizeText, normalizeWall } from './normalize';
+import {
+  normalizeConduit,
+  normalizeDimension,
+  normalizeSymbol,
+  normalizeText,
+  normalizeWall,
+} from './normalize';
 
 describe('geometry utilities', () => {
   it('snaps points to the configured grid step when enabled', () => {
@@ -473,5 +480,47 @@ describe('geometry utilities', () => {
     expect(isPointInPolygon(180 + 2 * PIXELS_PER_METER + 5, 120, poly)).toBe(true);
     // Clearly outside
     expect(isPointInPolygon(180 + 2 * PIXELS_PER_METER + 40, 120, poly)).toBe(false);
+  });
+
+  it('computes dimension line geometry, hit-tests dimension body/handles, respects visibility, and supports marquee (PF-31)', () => {
+    const dim = normalizeDimension({
+      id: 'dim_1',
+      x1: 60,
+      y1: 100,
+      x2: 240,
+      y2: 100,
+      offsetPx: 20,
+    });
+    const geom = getDimensionLinePoints(dim);
+    expect(geom.lengthMeters).toBeCloseTo(3.0, 4);
+    expect(geom.a).toEqual({ x: 60, y: 120 });
+    expect(geom.b).toEqual({ x: 240, y: 120 });
+
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      dimensions: [dim],
+    };
+
+    // Hit test along offset dimension line
+    expect(hitTestElements(doc, { x: 150, y: 120 })).toEqual({ id: 'dim_1', kind: 'dimension' });
+    // Handle hit test on endpoints
+    expect(
+      hitTestSelectedHandle(doc, [{ id: 'dim_1', kind: 'dimension' }], { x: 60, y: 100 })
+    ).toEqual({ type: 'dim-p1', dimId: 'dim_1' });
+    expect(
+      hitTestSelectedHandle(doc, [{ id: 'dim_1', kind: 'dimension' }], { x: 240, y: 120 })
+    ).toEqual({ type: 'dim-p2', dimId: 'dim_1' });
+
+    // Marquee selection finds dimension
+    expect(selectElementsInRect(doc, { x: 100, y: 110 }, { x: 200, y: 130 })).toEqual([
+      { id: 'dim_1', kind: 'dimension' },
+    ]);
+
+    // Hidden dimensions layer skips hit-test
+    const hiddenDoc = {
+      ...doc,
+      layerVisibility: { ...doc.layerVisibility, dimensions: false },
+    };
+    expect(hitTestElements(hiddenDoc, { x: 150, y: 120 })).toBeNull();
   });
 });

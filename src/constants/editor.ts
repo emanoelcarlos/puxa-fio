@@ -16,6 +16,7 @@ export const DEFAULT_LAYER_VISIBILITY = {
   conduits: true,
   rooms: true,
   images: true,
+  dimensions: true,
 };
 
 export const DEFAULT_TITLE_BLOCK: TitleBlockInfo = {
@@ -50,5 +51,6 @@ export const EMPTY_PROJECT_STATE: ProjectDocument = {
   symbols: [],
   conduits: [],
   texts: [],
+  dimensions: [],
   groups: [],
 };

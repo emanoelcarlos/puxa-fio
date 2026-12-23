@@ -31,6 +31,10 @@ function getItemAnchor(doc: ProjectDocument, ref: SelectionRef): { x: number; y:
       const img = doc.images.find((i) => i.id === ref.id);
       return img && !img.locked ? { x: img.x + img.width / 2, y: img.y + img.height / 2 } : null;
     }
+    case 'dimension': {
+      const d = (doc.dimensions || []).find((i) => i.id === ref.id);
+      return d && !d.locked ? { x: (d.x1 + d.x2) / 2, y: (d.y1 + d.y2) / 2 } : null;
+    }
   }
 }
 
@@ -137,6 +141,12 @@ export function alignOrDistributeSelection(
     images: doc.images.map((img) => {
       const d = deltas.get(`image:${img.id}`);
       return d && !img.locked ? { ...img, x: img.x + d.dx, y: img.y + d.dy } : img;
+    }),
+    dimensions: (doc.dimensions || []).map((dim) => {
+      const d = deltas.get(`dimension:${dim.id}`);
+      return d && !dim.locked
+        ? { ...dim, x1: dim.x1 + d.dx, y1: dim.y1 + d.dy, x2: dim.x2 + d.dx, y2: dim.y2 + d.dy }
+        : dim;
     }),
   };
 }

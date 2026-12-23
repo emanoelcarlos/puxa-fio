@@ -38,7 +38,7 @@ import {
   syncConduitsForMovedSymbols,
 } from '../../utils/geometry';
 import { uid } from '../../utils/id';
-import { normalizeConduit, normalizeText, normalizeWall } from '../../utils/normalize';
+import { normalizeConduit, normalizeDimension, normalizeText, normalizeWall } from '../../utils/normalize';
 import { isPdfFile } from '../../utils/pdfImport';
 import { CloseIcon, EyeIcon, EyeOffIcon, FitScreenIcon, LayersIcon } from '../common/Icons';
 import { FloorTabsBar } from './FloorTabsBar';
@@ -49,6 +49,7 @@ const LAYER_OPTIONS: Array<[keyof LayerVisibility, string]> = [
   ['outlets', 'Tomadas / Quadros'],
   ['conduits', 'Eletrodutos'],
   ['rooms', 'Cômodos'],
+  ['dimensions', 'Cotas'],
   ['images', 'Imagem de Ref.'],
 ];
 
@@ -135,6 +136,10 @@ export function EditorCanvas({
   const [cursorCoords, setCursorCoords] = useState('0.00m , 0.00m');
   const [calibrationInput, setCalibrationInput] = useState('3.00');
   const [measuredAreaRect, setMeasuredAreaRect] = useState<{
+    p1: Point2D;
+    p2: Point2D;
+  } | null>(null);
+  const [measuredRulerLine, setMeasuredRulerLine] = useState<{
     p1: Point2D;
     p2: Point2D;
   } | null>(null);
@@ -409,10 +414,14 @@ export function EditorCanvas({
       if (it.rulerMeasuring && it.rulerStart) {
         it.rulerEnd = pt;
         it.rulerMeasuring = false;
+        if (Math.hypot(pt.x - it.rulerStart.x, pt.y - it.rulerStart.y) >= 8) {
+          setMeasuredRulerLine({ p1: { ...it.rulerStart }, p2: { ...pt } });
+        }
       } else {
         it.rulerStart = pt;
         it.rulerEnd = pt;
         it.rulerMeasuring = true;
+        setMeasuredRulerLine(null);
       }
       draw();
     } else if (it.tool === 'area') {
@@ -630,6 +639,29 @@ export function EditorCanvas({
         return;
       }
 
+      if (handle.type === 'dim-p1' || handle.type === 'dim-p2') {
+        const origDim = (orig.dimensions || []).find((dim) => dim.id === handle.dimId);
+        if (!origDim || origDim.locked) return;
+        const anchor =
+          origDim && e.shiftKey
+            ? handle.type === 'dim-p1'
+              ? { x: origDim.x2, y: origDim.y2 }
+              : { x: origDim.x1, y: origDim.y1 }
+            : null;
+        const target = anchor ? constrainToOrthoAngle(anchor, rawWorld) : rawWorld;
+        const pt = doc.snapEnabled ? snapPointToGrid(target, doc.gridStepMeters, true) : target;
+        replaceNoHistory((d) => ({
+          ...d,
+          dimensions: (d.dimensions || []).map((dim) => {
+            if (dim.id !== handle.dimId) return dim;
+            return handle.type === 'dim-p1'
+              ? { ...dim, x1: pt.x, y1: pt.y }
+              : { ...dim, x2: pt.x, y2: pt.y };
+          }),
+        }));
+        return;
+      }
+
       const unlockedSelection = it.selectedItems.filter((ref) => !isElementLocked(orig, ref));
       if (unlockedSelection.length === 0) return;
 
@@ -707,6 +739,13 @@ export function EditorCanvas({
             return o
               ? { ...w, x1: o.x1 + effDx, y1: o.y1 + effDy, x2: o.x2 + effDx, y2: o.y2 + effDy }
               : w;
+          }),
+          dimensions: (d.dimensions || []).map((dim) => {
+            if (!selKeys.has(`dimension:${dim.id}`) || dim.locked) return dim;
+            const o = (orig.dimensions || []).find((x) => x.id === dim.id);
+            return o
+              ? { ...dim, x1: o.x1 + effDx, y1: o.y1 + effDy, x2: o.x2 + effDx, y2: o.y2 + effDy }
+              : dim;
           }),
           conduits: syncedConduits,
         };
@@ -903,6 +942,32 @@ export function EditorCanvas({
                 {cursorCoords}
               </span>
             </div>
+
+            {tool === 'ruler' && measuredRulerLine && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextDim = normalizeDimension({
+                    id: uid('dim'),
+                    x1: measuredRulerLine.p1.x,
+                    y1: measuredRulerLine.p1.y,
+                    x2: measuredRulerLine.p2.x,
+                    y2: measuredRulerLine.p2.y,
+                    offsetPx: 18,
+                  });
+                  commit((d) => ({ ...d, dimensions: [...(d.dimensions || []), nextDim] }));
+                  setSelectedItems([{ id: nextDim.id, kind: 'dimension' }]);
+                  interactRef.current.rulerStart = null;
+                  interactRef.current.rulerEnd = null;
+                  setMeasuredRulerLine(null);
+                  setTool('select');
+                  showToast?.('Cota fixada na planta');
+                }}
+                className="pointer-events-auto bg-[#EA580C] hover:bg-[#C2410C] text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-xs transition"
+              >
+                Fixar cota na planta
+              </button>
+            )}
 
             {tool === 'area' && measuredAreaRect && (
               <button
@@ -1114,7 +1179,9 @@ export function EditorCanvas({
                 <LayersIcon className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">Camadas</span>
                 {hiddenCount > 0 && (
-                  <span className="font-mono text-[10px]">({6 - hiddenCount}/6)</span>
+                  <span className="font-mono text-[10px]">
+                    ({LAYER_OPTIONS.length - hiddenCount}/{LAYER_OPTIONS.length})
+                  </span>
                 )}
               </button>
 

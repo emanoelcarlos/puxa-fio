@@ -14,6 +14,7 @@ import type {
   ConduitItem,
   ConduitMaterial,
   ConduitStyle,
+  DimensionItem,
   ProjectDocument,
   ProjectFloor,
   ReferenceImageItem,
@@ -245,6 +246,21 @@ export function normalizeImage(raw: Partial<ReferenceImageItem>): ReferenceImage
   };
 }
 
+export function normalizeDimension(raw: Partial<DimensionItem>): DimensionItem {
+  return {
+    id: raw.id || uid('dim'),
+    x1: Number(raw.x1) || 0,
+    y1: Number(raw.y1) || 0,
+    x2: Number(raw.x2) || 0,
+    y2: Number(raw.y2) || 0,
+    offsetPx: typeof raw.offsetPx === 'number' && Number.isFinite(raw.offsetPx) ? raw.offsetPx : 18,
+    customLabel: typeof raw.customLabel === 'string' ? raw.customLabel : undefined,
+    color: raw.color ?? '',
+    locked: Boolean(raw.locked),
+    zIndex: raw.zIndex,
+  };
+}
+
 export function normalizeFloor(raw: Partial<ProjectFloor>, fallbackName = DEFAULT_FLOOR_NAME): ProjectFloor {
   return {
     id: raw.id || uid('floor'),
@@ -254,6 +270,7 @@ export function normalizeFloor(raw: Partial<ProjectFloor>, fallbackName = DEFAUL
     symbols: (raw.symbols || []).map(normalizeSymbol),
     conduits: (raw.conduits || []).map(normalizeConduit),
     texts: (raw.texts || []).map(normalizeText),
+    dimensions: (raw.dimensions || []).map(normalizeDimension),
     groups: raw.groups || [],
   };
 }
@@ -322,6 +339,7 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
   const topSymbols = (raw.symbols || []).map(normalizeSymbol);
   const topConduits = (raw.conduits || []).map(normalizeConduit);
   const topTexts = (raw.texts || []).map(normalizeText);
+  const topDimensions = (raw.dimensions || []).map(normalizeDimension);
   const topGroups = raw.groups || [];
 
   let floors: ProjectFloor[];
@@ -344,6 +362,7 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       raw.symbols !== undefined ||
       raw.conduits !== undefined ||
       raw.texts !== undefined ||
+      raw.dimensions !== undefined ||
       raw.groups !== undefined;
 
     if (hasExplicitTopLevel) {
@@ -352,6 +371,8 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       activeFloor.symbols = raw.symbols !== undefined ? topSymbols : activeFloor.symbols;
       activeFloor.conduits = raw.conduits !== undefined ? topConduits : activeFloor.conduits;
       activeFloor.texts = raw.texts !== undefined ? topTexts : activeFloor.texts;
+      activeFloor.dimensions =
+        raw.dimensions !== undefined ? topDimensions : activeFloor.dimensions || [];
       activeFloor.groups = raw.groups !== undefined ? topGroups : activeFloor.groups;
     }
 
@@ -382,6 +403,7 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       symbols: activeFloor.symbols,
       conduits: activeFloor.conduits,
       texts: activeFloor.texts,
+      dimensions: activeFloor.dimensions || [],
       groups: activeFloor.groups,
     };
   }
@@ -396,6 +418,7 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
       symbols: topSymbols,
       conduits: topConduits,
       texts: topTexts,
+      dimensions: topDimensions,
       groups: topGroups,
     },
   ];
@@ -427,6 +450,7 @@ export function normalizeProjectDocument(raw: Partial<ProjectDocument>): Project
     symbols: topSymbols,
     conduits: topConduits,
     texts: topTexts,
+    dimensions: topDimensions,
     groups: topGroups,
   };
 }
