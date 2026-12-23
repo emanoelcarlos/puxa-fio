@@ -22,7 +22,11 @@ import {
   resizeWallLengthMeters,
 } from '../../utils/geometry';
 import { getDefaultSectionsForSwitch, isMultiSwitchSymbol } from '../../utils/normalize';
-import { computeConduitFill, getAutoSymbolRoomName } from '../../utils/schedule';
+import {
+  computeConduitFill,
+  getAutoSymbolRoomName,
+  suggestConduitWires,
+} from '../../utils/schedule';
 import {
   AlignBottomIcon,
   AlignCenterHIcon,
@@ -970,7 +974,23 @@ export function PropertiesPanel({
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Condutores (NBR 5444)</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-[11px] text-slate-500">Condutores (NBR 5444)</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const suggestion = suggestConduitWires(cond, doc);
+                      updateItem('conduit', cond.id, {
+                        wires: suggestion.wires,
+                        gauge: suggestion.gauge,
+                        circuit: suggestion.circuit,
+                      });
+                    }}
+                    className="text-[11px] font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline cursor-pointer"
+                  >
+                    Sugerir condutores
+                  </button>
+                </div>
                 <div className="grid grid-cols-4 gap-1.5 text-center">
                   {wireFields.map(([key, label]) => (
                     <label key={key} className="block">

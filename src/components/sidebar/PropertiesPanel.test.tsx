@@ -357,4 +357,50 @@ describe('PropertiesPanel', () => {
       expect(lib.projects[0].doc.dimensions?.[0].customLabel).toBe('Vão 3,00m');
     });
   });
+
+  it('applies automatic conduit wire suggestion in 1 click from PropertiesPanel (PF-33)', async () => {
+    const user = userEvent.setup();
+    const light = normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 100, y: 100, circuit: 'C1', power: 100 });
+    const sw = normalizeSymbol({ id: 'sw1', type: 'switch_simple', x: 100, y: 200, circuit: 'C1', power: 0 });
+    const conduit = normalizeConduit({
+      id: 'c1',
+      x1: 100,
+      y1: 100,
+      x2: 100,
+      y2: 200,
+      cx: 100,
+      cy: 150,
+      circuit: 'C1',
+      gauge: '2,5mm²',
+      startSymbolId: 'l1',
+      endSymbolId: 'sw1',
+      wires: { phase: 1, neutral: 1, ground: 1, returnW: 0 },
+    });
+
+    render(
+      <ProjectProvider initialDoc={{ ...EMPTY_PROJECT_STATE, symbols: [light, sw], conduits: [conduit] }}>
+        <PropertiesPanel
+          selectedItems={[{ id: 'c1', kind: 'conduit' }]}
+          onDeleteSelected={vi.fn()}
+          onFlipSelected={vi.fn()}
+          onGroup={vi.fn()}
+          onUngroup={vi.fn()}
+          onChangeLayer={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Sugerir condutores' }));
+
+    await waitFor(async () => {
+      const lib = await loadProjectLibrary();
+      expect(lib.projects[0].doc.conduits[0].wires).toEqual({
+        phase: 1,
+        neutral: 0,
+        ground: 0,
+        returnW: 1,
+      });
+      expect(lib.projects[0].doc.conduits[0].gauge).toBe('1,5mm²');
+    });
+  });
 });

@@ -14,6 +14,7 @@ import {
   getSymbolMountingHeightMeters,
   getSymbolRoomName,
   parseRoomAreaM2,
+  suggestConduitWires,
 } from './schedule';
 import { normalizeConduit, normalizeSymbol, normalizeText } from './normalize';
 
@@ -585,5 +586,63 @@ describe('schedule and BOM utilities', () => {
     expect(Object.keys(schedule.circuits).sort()).toEqual(['C3', 'C4']);
     expect(schedule.circuits.C3).toMatchObject({ points: 2, va: 0 });
     expect(schedule.circuits.C4).toMatchObject({ points: 1, va: 0 });
+  });
+
+  it('suggests conduit wires and gauge automatically from connected switches, lights, and circuits (PF-33)', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      defaultVoltage: 127 as const,
+      circuitVoltages: { C3: 220 as const },
+      symbols: [
+        normalizeSymbol({ id: 'l1', type: 'light_ceiling', x: 100, y: 100, circuit: 'C1', power: 100, command: 'a' }),
+        normalizeSymbol({ id: 'sw1', type: 'switch_double', x: 100, y: 200, circuit: 'C1', power: 0, command: 'a,b' }),
+        normalizeSymbol({ id: 'tue1', type: 'outlet_tue', x: 300, y: 100, circuit: 'C3', power: 4400 }),
+        normalizeSymbol({ id: 'o1', type: 'outlet_low', x: 400, y: 100, circuit: 'C2', power: 600 }),
+      ],
+    };
+
+    const swConduit = normalizeConduit({
+      id: 'c_sw',
+      x1: 100,
+      y1: 100,
+      x2: 100,
+      y2: 200,
+      cx: 100,
+      cy: 150,
+      circuit: 'C1',
+      startSymbolId: 'l1',
+      endSymbolId: 'sw1',
+    });
+    const swSug = suggestConduitWires(swConduit, doc);
+    expect(swSug.wires).toEqual({ phase: 1, neutral: 0, ground: 0, returnW: 2 });
+    expect(swSug.gauge).toBe('1,5mm²');
+
+    const tueConduit = normalizeConduit({
+      id: 'c_tue',
+      x1: 0,
+      y1: 100,
+      x2: 300,
+      y2: 100,
+      cx: 150,
+      cy: 100,
+      circuit: 'C3',
+      endSymbolId: 'tue1',
+    });
+    const tueSug = suggestConduitWires(tueConduit, doc);
+    expect(tueSug.wires).toEqual({ phase: 2, neutral: 0, ground: 1, returnW: 0 });
+    expect(tueSug.gauge).toBe('2,5mm²');
+
+    const sharedConduit = normalizeConduit({
+      id: 'c_shared',
+      x1: 0,
+      y1: 0,
+      x2: 300,
+      y2: 100,
+      cx: 150,
+      cy: 50,
+      circuit: 'C2/C3',
+    });
+    const sharedSug = suggestConduitWires(sharedConduit, doc);
+    expect(sharedSug.wires).toEqual({ phase: 3, neutral: 1, ground: 1, returnW: 0 });
   });
 });

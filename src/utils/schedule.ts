@@ -24,6 +24,7 @@ import type {
   ConduitDiameterMm,
   ConduitItem,
   ConduitMaterial,
+  ConduitWires,
   ProjectDocument,
   RoomTextItem,
   SelectionRef,
@@ -1424,5 +1425,202 @@ export function computeScheduleAndBom(
     roomCompliance,
     bom,
     bomByRoomMap,
+  };
+}
+
+export interface ConduitWireSuggestion {
+  wires: ConduitWires;
+  gauge: string;
+  circuit: string;
+  reason: string;
+}
+
+function isPureSwitchSymbol(s: SymbolItem | null): boolean {
+  if (!s) return false;
+  return (
+    (s.type.startsWith('switch_') && s.type !== 'switch_outlet') ||
+    s.type === 'dimmer' ||
+    s.type === 'push_minuteria' ||
+    s.type === 'push_bell'
+  );
+}
+
+export function suggestConduitWires(
+  conduit: ConduitItem,
+  doc: ProjectDocument
+): ConduitWireSuggestion {
+  const symbolById = new Map(doc.symbols.map((s) => [s.id, s]));
+  const startSym = resolveConduitEndpointSymbol(
+    conduit.x1,
+    conduit.y1,
+    conduit.startSymbolId,
+    symbolById,
+    doc.symbols
+  );
+  const endSym = resolveConduitEndpointSymbol(
+    conduit.x2,
+    conduit.y2,
+    conduit.endSymbolId,
+    symbolById,
+    doc.symbols
+  );
+  const schedule = computeScheduleAndBom(doc, 'active');
+
+  let tokens = Array.from(new Set(parseCircuitTokens(conduit.circuit)));
+  if (tokens.length === 0) {
+    const inferred = [startSym?.circuit, endSym?.circuit]
+      .map((c) => String(c || '').trim())
+      .filter((c) => c && !['QDC', 'QGLF', 'MED'].includes(c.toUpperCase()));
+    tokens = Array.from(new Set(inferred));
+  }
+  const resolvedCircuit = conduit.circuit.trim() || tokens.join('/') || 'C1';
+  const defaultVoltage: CircuitVoltage = doc.defaultVoltage === 220 ? 220 : 127;
+
+  // Pick largest required gauge among referenced circuits
+  const pickGauge = (fallback: string): string => {
+    let maxMm2 = 0;
+    let bestGauge = fallback;
+    for (const tk of tokens) {
+      const c = schedule.circuits[tk];
+      if (!c) continue;
+      const mm2 = parseGaugeMm2(c.suggestedGauge);
+      if (mm2 > maxMm2) {
+        maxMm2 = mm2;
+        bestGauge = c.suggestedGauge;
+      }
+    }
+    return bestGauge;
+  };
+
+  // Case 1: Single-circuit branch going to a pure switch (descida de interruptor)
+  const switchSym = isPureSwitchSymbol(startSym)
+    ? startSym
+    : isPureSwitchSymbol(endSym)
+      ? endSym
+      : null;
+  const otherSym = switchSym === startSym ? endSym : startSym;
+
+  if (switchSym && tokens.length <= 1 && !isOutletSymbol(otherSym?.type || '')) {
+    const sections = Array.isArray(switchSym.sections) && switchSym.sections.length > 0
+      ? switchSym.sections
+      : null;
+    if (switchSym.type === 'switch_inter') {
+      return {
+        wires: { phase: 0, neutral: 0, ground: 0, returnW: 4 },
+        gauge: pickGauge('1,5mm²'),
+        circuit: resolvedCircuit,
+        reason: 'Interruptor intermediário (4 retornos)',
+      };
+    }
+    if (switchSym.type === 'switch_bipolar') {
+      return {
+        wires: { phase: 2, neutral: 0, ground: 0, returnW: 2 },
+        gauge: pickGauge('1,5mm²'),
+        circuit: resolvedCircuit,
+        reason: 'Interruptor bipolar (2 fases + 2 retornos)',
+      };
+    }
+    if (switchSym.type === 'switch_parallel' && (!sections || sections.length === 1)) {
+      return {
+        wires: { phase: 1, neutral: 0, ground: 0, returnW: 2 },
+        gauge: pickGauge('1,5mm²'),
+        circuit: resolvedCircuit,
+        reason: 'Interruptor paralelo (1 fase + 2 retornos)',
+      };
+    }
+    const sectionCount = sections
+      ? sections.reduce((acc, sec) => acc + (sec === 'parallel' ? 2 : sec === 'inter' ? 4 : 1), 0)
+      : switchSym.type === 'switch_double'
+        ? 2
+        : switchSym.type === 'switch_triple'
+          ? 3
+          : 1;
+    return {
+      wires: { phase: 1, neutral: 0, ground: 0, returnW: Math.max(1, sectionCount) },
+      gauge: pickGauge('1,5mm²'),
+      circuit: resolvedCircuit,
+      reason: `Descida de interruptor (1 fase + ${Math.max(1, sectionCount)} ${sectionCount > 1 ? 'retornos' : 'retorno'})`,
+    };
+  }
+
+  // Case 2: Switch + Outlet combo endpoint
+  const comboSym =
+    startSym?.type === 'switch_outlet'
+      ? startSym
+      : endSym?.type === 'switch_outlet'
+        ? endSym
+        : null;
+  if (comboSym && tokens.length <= 1) {
+    const sectionsCount = Array.isArray(comboSym.sections) && comboSym.sections.length > 0
+      ? comboSym.sections.length
+      : 1;
+    const tk = tokens[0];
+    const voltage = (tk && (schedule.circuits[tk]?.voltage ?? doc.circuitVoltages?.[tk])) || defaultVoltage;
+    const is2P = voltage === 220 && (tk ? (schedule.circuits[tk]?.poles ?? 2) === 2 : true);
+    return {
+      wires: {
+        phase: is2P ? 2 : 1,
+        neutral: is2P ? 0 : 1,
+        ground: 1,
+        returnW: Math.max(1, sectionsCount),
+      },
+      gauge: pickGauge('2,5mm²'),
+      circuit: resolvedCircuit,
+      reason: 'Conjunto interruptor + tomada',
+    };
+  }
+
+  // Case 3: General power / lighting / multi-circuit conduit
+  const effectiveTokens = tokens.length > 0 ? tokens : ['C1'];
+  let phase = 0;
+  let neutral = 0;
+  let needsGround = false;
+  let returnW = 0;
+
+  for (const tk of effectiveTokens) {
+    const summary = schedule.circuits[tk];
+    const voltage: CircuitVoltage =
+      summary?.voltage ?? doc.circuitVoltages?.[tk] ?? defaultVoltage;
+    const poles = summary?.poles ?? (voltage === 220 ? 2 : 1);
+
+    if (poles === 3) {
+      phase += 3;
+      neutral += 1;
+      needsGround = true;
+    } else if (voltage === 220 && poles === 2) {
+      phase += 2;
+      needsGround = true;
+    } else {
+      phase += 1;
+      neutral += 1;
+      needsGround = true;
+    }
+
+    const bothLights =
+      Boolean(startSym?.type.startsWith('light_')) && Boolean(endSym?.type.startsWith('light_'));
+    if (bothLights && (summary?.isLightingOnly ?? true)) {
+      returnW += 1;
+    }
+  }
+
+  const allLighting =
+    effectiveTokens.every((tk) => schedule.circuits[tk]?.isLightingOnly) &&
+    effectiveTokens.some((tk) => Boolean(schedule.circuits[tk]));
+
+  return {
+    wires: {
+      phase,
+      neutral,
+      ground: needsGround ? 1 : 0,
+      returnW,
+    },
+    gauge: pickGauge(allLighting ? '1,5mm²' : '2,5mm²'),
+    circuit: resolvedCircuit,
+    reason:
+      effectiveTokens.length > 1
+        ? `${effectiveTokens.length} circuitos (${effectiveTokens.join('/')}) com terra compartilhado`
+        : allLighting
+          ? 'Circuito de iluminação'
+          : 'Circuito de força / tomadas',
   };
 }
