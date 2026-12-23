@@ -198,11 +198,11 @@ export function Header({
         <button
           type="button"
           onClick={onTriggerImage}
-          title="Importar imagem de referência da planta (Atalho: I)"
+          title="Importar planta de referência (Imagem ou PDF — Atalho: I)"
           className="flex px-2 py-1.5 sm:py-1 rounded-lg text-xs font-medium items-center justify-center gap-1.5 shrink-0 whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition"
         >
           <ImageIcon />
-          <span className="hidden sm:inline xl:hidden 2xl:inline">Imagem</span>
+          <span className="hidden sm:inline xl:hidden 2xl:inline">Planta</span>
         </button>
       </div>
 

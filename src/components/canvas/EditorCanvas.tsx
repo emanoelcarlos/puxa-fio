@@ -39,6 +39,7 @@ import {
 } from '../../utils/geometry';
 import { uid } from '../../utils/id';
 import { normalizeConduit, normalizeText, normalizeWall } from '../../utils/normalize';
+import { isPdfFile } from '../../utils/pdfImport';
 import { CloseIcon, EyeIcon, EyeOffIcon, FitScreenIcon, LayersIcon } from '../common/Icons';
 import { FloorTabsBar } from './FloorTabsBar';
 
@@ -838,7 +839,10 @@ export function EditorCanvas({
     const rect = canvas.getBoundingClientRect();
     const worldPt = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
 
-    if (e.dataTransfer.files?.length > 0 && e.dataTransfer.files[0].type.startsWith('image/')) {
+    if (
+      e.dataTransfer.files?.length > 0 &&
+      (e.dataTransfer.files[0].type.startsWith('image/') || isPdfFile(e.dataTransfer.files[0]))
+    ) {
       handleImageFile(e.dataTransfer.files[0]);
       return;
     }

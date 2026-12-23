@@ -8,6 +8,7 @@ import { LeftSidebar } from './components/layout/LeftSidebar';
 import { RightSidebar } from './components/layout/RightSidebar';
 import { AboutModal } from './components/modals/AboutModal';
 import { ExportModal } from './components/modals/ExportModal';
+import { PdfImportModal } from './components/modals/PdfImportModal';
 import { ProjectsModal } from './components/modals/ProjectsModal';
 import { SettingsModal } from './components/modals/SettingsModal';
 import { DEFAULT_TITLE_BLOCK, EMPTY_PROJECT_STATE, PIXELS_PER_METER } from './constants/editor';
@@ -49,6 +50,7 @@ import {
 } from './utils/geometry';
 import { uid } from './utils/id';
 import { normalizeProjectDocument, normalizeSymbol } from './utils/normalize';
+import { isPdfFile, loadPdfDocument, type PdfDocumentHandle } from './utils/pdfImport';
 
 function createInitialInteractionState(): CanvasInteractionState {
   return {
@@ -109,6 +111,7 @@ function EditorWorkspace() {
   const [hasClipboard, setHasClipboard] = useState(false);
   const [highlightedCircuit, setHighlightedCircuit] = useState<string | null>(null);
   const [calibration, setCalibration] = useState<ImageCalibrationState | null>(null);
+  const [pendingPdf, setPendingPdf] = useState<PdfDocumentHandle | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -677,14 +680,19 @@ function EditorWorkspace() {
     e.target.value = '';
   };
 
-  const handleImageFile = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const dataUrl = String(ev.target?.result || '');
+  const insertReferenceImage = useCallback(
+    (
+      dataUrl: string,
+      naturalWidth: number,
+      naturalHeight: number,
+      options?: { startCalibration?: boolean; toastMessage?: string }
+    ) => {
       const img = new Image();
       img.onload = () => {
-        const w = Math.min(480, img.naturalWidth || 320);
-        const h = w * (img.naturalHeight / Math.max(1, img.naturalWidth));
+        const nw = img.naturalWidth || naturalWidth || 320;
+        const nh = img.naturalHeight || naturalHeight || 240;
+        const w = Math.min(540, nw);
+        const h = w * (nh / Math.max(1, nw));
         const item: ReferenceImageItem = {
           id: uid('img'),
           src: dataUrl,
@@ -699,9 +707,57 @@ function EditorWorkspace() {
         imageCacheRef.current[item.id] = img;
         commit((d) => ({ ...d, images: [...d.images, item] }));
         setSelectedItems([{ id: item.id, kind: 'image' }]);
-        showToast('Imagem de referência inserida');
+        if (options?.startCalibration) {
+          setCalibration({ imageId: item.id, p1: null, p2: null });
+          setTool('select');
+          showToast(
+            options.toastMessage || 'Planta inserida — clique em 2 pontos para calibrar a escala'
+          );
+        } else {
+          showToast(options?.toastMessage || 'Imagem de referência inserida');
+        }
       };
       img.src = dataUrl;
+    },
+    [commit, showToast]
+  );
+
+  const closePendingPdf = useCallback(() => {
+    setPendingPdf((prev) => {
+      if (prev) void prev.destroy();
+      return null;
+    });
+  }, []);
+
+  const handleImageFile = (file: File) => {
+    if (isPdfFile(file)) {
+      showToast('Carregando planta PDF...');
+      void loadPdfDocument(file)
+        .then(async (handle) => {
+          if (handle.numPages <= 1) {
+            const page = await handle.renderPageToDataUrl(1, { maxDimensionPx: 1800 });
+            await handle.destroy();
+            insertReferenceImage(page.dataUrl, page.width, page.height, {
+              startCalibration: true,
+              toastMessage: 'Planta PDF inserida — clique em 2 pontos para calibrar a escala',
+            });
+          } else {
+            setPendingPdf((prev) => {
+              if (prev) void prev.destroy();
+              return handle;
+            });
+          }
+        })
+        .catch(() => {
+          showToast('Falha ao ler o arquivo PDF');
+        });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = String(ev.target?.result || '');
+      insertReferenceImage(dataUrl, 480, 360);
     };
     reader.readAsDataURL(file);
   };
@@ -821,7 +877,7 @@ function EditorWorkspace() {
       <input
         ref={imageInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,.pdf,application/pdf"
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) handleImageFile(file);
@@ -943,6 +999,20 @@ function EditorWorkspace() {
         onClose={() => setSettingsOpen(false)}
         isDark={isDark}
         onToggleTheme={() => setIsDark((v) => !v)}
+      />
+
+      <PdfImportModal
+        pdfHandle={pendingPdf}
+        onClose={closePendingPdf}
+        onConfirmPage={(rendered, opts) => {
+          closePendingPdf();
+          insertReferenceImage(rendered.dataUrl, rendered.width, rendered.height, {
+            startCalibration: opts.startCalibration,
+            toastMessage: opts.startCalibration
+              ? `Página ${opts.pageNumber} do PDF inserida — clique em 2 pontos para calibrar`
+              : `Página ${opts.pageNumber} do PDF inserida`,
+          });
+        }}
       />
 
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
