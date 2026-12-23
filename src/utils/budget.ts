@@ -482,6 +482,16 @@ export function exportBudgetPdf(doc: ProjectDocument, scope: ScheduleScope = 'al
       ctx.textAlign = 'left';
     }
 
+    // Technical disclaimer footer on every budget PDF page
+    ctx.fillStyle = '#64748b';
+    ctx.font = '400 10.5px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      'Estimativa auxiliar gerada no PuxaFio. Quantitativos e dimensionamento elétrico devem ser revisados por profissional habilitado (CREA/CFT).',
+      pad,
+      pageH - 28
+    );
+
     pages.push({
       widthMm,
       heightMm,

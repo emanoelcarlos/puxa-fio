@@ -475,6 +475,18 @@ export function renderFloorPdfSheet(
   ctx.lineWidth = 2.2;
   ctx.strokeRect(fx, fy, fw, fh);
 
+  // Concise technical responsibility note in the bottom margin
+  ctx.save();
+  ctx.fillStyle = '#64748b';
+  ctx.font = '500 9.5px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(
+    'Nota técnica: projeto auxiliar gerado no PuxaFio (NBR 5410/5444). Requer validação e ART/TRT de profissional habilitado (CREA/CFT).',
+    fx,
+    Math.min(pixelHeight - 6, fy + fh + 16)
+  );
+  ctx.restore();
+
   const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.92);
   return {
     widthMm,

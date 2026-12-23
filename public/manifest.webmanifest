@@ -1,0 +1,18 @@
+{
+  "name": "PuxaFio — Planta Elétrica Predial NBR",
+  "short_name": "PuxaFio",
+  "description": "Editor CAD 2D de plantas elétricas prediais NBR 5410 / 5444 com quadro de cargas, diagrama unifilar, orçamento e exportação PDF/DXF.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#EA580C",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#0F172A" />
+  <g stroke="#1E293B" stroke-width="1">
+    <path d="M0 90H1200M0 180H1200M0 270H1200M0 360H1200M0 450H1200M0 540H1200" />
+    <path d="M120 0V630M240 0V630M360 0V630M480 0V630M600 0V630M720 0V630M840 0V630M960 0V630M1080 0V630" />
+  </g>
+  <rect x="76" y="76" width="1048" height="478" rx="16" fill="#020617" stroke="#334155" stroke-width="2" />
+  <g transform="translate(132 146) scale(2)">
+    <rect x="2" y="2" width="44" height="44" rx="10" fill="#1E293B" />
+    <path
+      d="M16 35V18C16 14.6863 18.6863 12 22 12H29C32.3137 12 35 14.6863 35 18C35 21.3137 32.3137 24 29 24H21"
+      stroke="#EA580C"
+      stroke-width="4"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <circle cx="16" cy="35" r="3" fill="#FFFFFF" />
+  </g>
+  <text x="256" y="218" font-family="Inter, system-ui, sans-serif" font-size="72" font-weight="700" fill="#F8FAFC">
+    Puxa<tspan fill="#EA580C">Fio</tspan>
+  </text>
+  <text x="136" y="310" font-family="Inter, system-ui, sans-serif" font-size="34" font-weight="600" fill="#E2E8F0">
+    Planta Elétrica Predial 2D no Navegador
+  </text>
+  <text x="136" y="366" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#94A3B8">
+    Simbologia NBR 5444  |  Quadro de Cargas NBR 5410  |  Unifilar  |  PDF ABNT &amp; DXF
+  </text>
+  <rect x="136" y="428" width="250" height="44" rx="8" fill="#EA580C" />
+  <text x="261" y="457" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">
+    100% Local e Gratuito
+  </text>
+</svg>
