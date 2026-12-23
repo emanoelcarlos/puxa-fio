@@ -112,4 +112,44 @@ describe('ExportModal', () => {
     await user.type(screen.getByLabelText('Cliente'), 'A');
     expect(onChangeTitleBlock).toHaveBeenCalledWith({ client: 'A' });
   });
+
+  it('configures technical PDF options (paper, orientation, scale, multi-floor) and triggers export (PF-28)', async () => {
+    const user = userEvent.setup();
+    const onExportPdf = vi.fn();
+
+    render(
+      <ExportModal
+        open
+        onClose={vi.fn()}
+        includeBomPng={true}
+        setIncludeBomPng={vi.fn()}
+        bomByRoomPng={false}
+        setBomByRoomPng={vi.fn()}
+        floorCount={2}
+        onExportPng={vi.fn()}
+        onExportPdf={onExportPdf}
+        onExportSvg={vi.fn()}
+        onExportCsv={vi.fn()}
+        onExportJson={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole('tab', { name: 'PDF' }));
+    expect(screen.getByText('planta-eletrica-puxafio.pdf')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Folha ABNT'), 'A2');
+    await user.selectOptions(screen.getByLabelText('Orientação'), 'portrait');
+    await user.selectOptions(screen.getByLabelText('Escala do PDF'), '1:50');
+    expect(screen.getByLabelText('Incluir todos os pavimentos (2 folhas)')).toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: 'Exportar PDF' }));
+    expect(onExportPdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paperSize: 'A2',
+        orientation: 'portrait',
+        scale: '1:50',
+        includeAllFloors: true,
+      })
+    );
+  });
 });

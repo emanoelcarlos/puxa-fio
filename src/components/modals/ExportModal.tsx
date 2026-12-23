@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { DEFAULT_TITLE_BLOCK } from '../../constants/editor';
 import type { TitleBlockInfo } from '../../types/project';
+import {
+  DEFAULT_TECHNICAL_PDF_OPTIONS,
+  type TechnicalPdfOptions,
+} from '../../utils/pdfExport';
+import type { PdfOrientation, PdfPaperSize, PdfTechnicalScale } from '../../utils/pdfWriter';
 import { Modal } from '../common/Modal';
 
-type ExportFormat = 'png' | 'svg' | 'csv' | 'json';
+type ExportFormat = 'png' | 'pdf' | 'svg' | 'csv' | 'json';
 
 const FORMAT_META: Record<
   ExportFormat,
@@ -14,6 +19,13 @@ const FORMAT_META: Record<
     filename: 'planta-eletrica.png',
     actionLabel: 'Exportar PNG',
     description: 'Imagem em alta resolução pronta para impressão ou envio ao cliente.',
+  },
+  pdf: {
+    tab: 'PDF',
+    filename: 'planta-eletrica-puxafio.pdf',
+    actionLabel: 'Exportar PDF',
+    description:
+      'Prancha técnica com margens ABNT, escala real (1:50 a 1:100), carimbo e suporte a múltiplos pavimentos.',
   },
   svg: {
     tab: 'SVG',
@@ -51,7 +63,9 @@ interface ExportModalProps {
   setIncludeTitleBlockPng?: (value: boolean) => void;
   titleBlock?: TitleBlockInfo;
   onChangeTitleBlock?: (patch: Partial<TitleBlockInfo>) => void;
+  floorCount?: number;
   onExportPng: () => void;
+  onExportPdf?: (options: TechnicalPdfOptions) => void;
   onExportSvg: () => void;
   onExportCsv: () => void;
   onExportJson: () => void;
@@ -70,16 +84,20 @@ export function ExportModal({
   setIncludeTitleBlockPng,
   titleBlock = DEFAULT_TITLE_BLOCK,
   onChangeTitleBlock,
+  floorCount = 1,
   onExportPng,
+  onExportPdf,
   onExportSvg,
   onExportCsv,
   onExportJson,
 }: ExportModalProps) {
   const [format, setFormat] = useState<ExportFormat>('png');
+  const [pdfOptions, setPdfOptions] = useState<TechnicalPdfOptions>(DEFAULT_TECHNICAL_PDF_OPTIONS);
   const current = FORMAT_META[format];
 
   const handlePrimaryExport = () => {
     if (format === 'png') onExportPng();
+    else if (format === 'pdf') onExportPdf?.(pdfOptions);
     else if (format === 'svg') onExportSvg();
     else if (format === 'csv') onExportCsv();
     else onExportJson();
@@ -120,9 +138,9 @@ export function ExportModal({
         <div
           role="tablist"
           aria-label="Formato de exportação"
-          className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700"
+          className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700"
         >
-          {(['png', 'svg', 'csv', 'json'] as ExportFormat[]).map((key) => {
+          {(['png', 'pdf', 'svg', 'csv', 'json'] as ExportFormat[]).map((key) => {
             const active = format === key;
             return (
               <button
@@ -146,6 +164,123 @@ export function ExportModal({
         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
           {current.description}
         </p>
+
+        {format === 'pdf' && (
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="grid grid-cols-3 gap-2">
+              <label className="space-y-1">
+                <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Folha ABNT
+                </span>
+                <select
+                  aria-label="Folha ABNT"
+                  value={pdfOptions.paperSize}
+                  onChange={(e) =>
+                    setPdfOptions((prev) => ({
+                      ...prev,
+                      paperSize: e.target.value as PdfPaperSize,
+                    }))
+                  }
+                  className="w-full px-2 py-1.5 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                >
+                  <option value="A4">A4</option>
+                  <option value="A3">A3</option>
+                  <option value="A2">A2</option>
+                  <option value="A1">A1</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Orientação
+                </span>
+                <select
+                  aria-label="Orientação"
+                  value={pdfOptions.orientation}
+                  onChange={(e) =>
+                    setPdfOptions((prev) => ({
+                      ...prev,
+                      orientation: e.target.value as PdfOrientation,
+                    }))
+                  }
+                  className="w-full px-2 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                >
+                  <option value="landscape">Paisagem</option>
+                  <option value="portrait">Retrato</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Escala
+                </span>
+                <select
+                  aria-label="Escala do PDF"
+                  value={pdfOptions.scale}
+                  onChange={(e) =>
+                    setPdfOptions((prev) => ({
+                      ...prev,
+                      scale: e.target.value as PdfTechnicalScale,
+                    }))
+                  }
+                  className="w-full px-2 py-1.5 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                >
+                  <option value="fit">Ajustar</option>
+                  <option value="1:50">1:50</option>
+                  <option value="1:75">1:75</option>
+                  <option value="1:100">1:100</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              {floorCount > 1 && (
+                <label className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={pdfOptions.includeAllFloors}
+                    onChange={(e) =>
+                      setPdfOptions((prev) => ({ ...prev, includeAllFloors: e.target.checked }))
+                    }
+                    className="rounded accent-[#EA580C]"
+                  />
+                  <span>Incluir todos os pavimentos ({floorCount} folhas)</span>
+                </label>
+              )}
+              <label className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={pdfOptions.includeCircuits}
+                  onChange={(e) =>
+                    setPdfOptions((prev) => ({ ...prev, includeCircuits: e.target.checked }))
+                  }
+                  className="rounded accent-[#EA580C]"
+                />
+                <span>Incluir quadro de cargas na prancha</span>
+              </label>
+              <label className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={pdfOptions.includeLegend}
+                  onChange={(e) =>
+                    setPdfOptions((prev) => ({ ...prev, includeLegend: e.target.checked }))
+                  }
+                  className="rounded accent-[#EA580C]"
+                />
+                <span>Incluir legenda de simbologia NBR</span>
+              </label>
+              <label className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={pdfOptions.includeTitleBlock}
+                  onChange={(e) =>
+                    setPdfOptions((prev) => ({ ...prev, includeTitleBlock: e.target.checked }))
+                  }
+                  className="rounded accent-[#EA580C]"
+                />
+                <span>Incluir carimbo técnico ABNT</span>
+              </label>
+            </div>
+          </div>
+        )}
 
         {format === 'png' && (
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">

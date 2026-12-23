@@ -49,7 +49,9 @@ import {
   syncConduitsForMovedSymbols,
 } from './utils/geometry';
 import { uid } from './utils/id';
+import { getProjectFloors } from './utils/floors';
 import { normalizeProjectDocument, normalizeSymbol } from './utils/normalize';
+import { exportProjectPdf } from './utils/pdfExport';
 import { isPdfFile, loadPdfDocument, type PdfDocumentHandle } from './utils/pdfImport';
 
 function createInitialInteractionState(): CanvasInteractionState {
@@ -924,12 +926,22 @@ function EditorWorkspace() {
         includeTitleBlockPng={includeTitleBlockPng}
         setIncludeTitleBlockPng={setIncludeTitleBlockPng}
         titleBlock={{ ...DEFAULT_TITLE_BLOCK, ...(doc.titleBlock || {}) }}
+        floorCount={getProjectFloors(doc).length}
         onChangeTitleBlock={(patch) =>
           commit((d) => ({
             ...d,
             titleBlock: { ...DEFAULT_TITLE_BLOCK, ...(d.titleBlock || {}), ...patch },
           }))
         }
+        onExportPdf={(pdfOptions) => {
+          const { pageCount } = exportProjectPdf(doc, pdfOptions, imageCacheRef.current);
+          setExportOpen(false);
+          showToast(
+            pageCount > 1
+              ? `PDF técnico exportado (${pdfOptions.paperSize}, ${pageCount} pavimentos)`
+              : `PDF técnico exportado (${pdfOptions.paperSize})`
+          );
+        }}
         onExportPng={() => {
           const canvas = canvasRef.current;
           if (!canvas) return;
