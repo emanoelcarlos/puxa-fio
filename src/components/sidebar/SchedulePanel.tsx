@@ -448,6 +448,8 @@ export function SchedulePanel({
                 const isEditing = editingCircuit === circuitKey;
                 const is220 = circuit.voltage === 220;
                 const hasWarning = Boolean(circuit.overloadWarning);
+                const hasZeroPower = circuit.va === 0;
+                const hasSubRow = hasWarning || hasZeroPower || isEditing;
                 const rowBg = isHighlighted
                   ? 'bg-[#FFF7ED] dark:bg-[#EA580C]/15'
                   : hasWarning
@@ -474,7 +476,7 @@ export function SchedulePanel({
                       }}
                       className={`cursor-pointer transition ${rowBorder} ${warningAccent} ${rowBg}`}
                     >
-                      <td className={`${hasWarning || isEditing ? 'pt-2 pb-1' : 'py-2'} pl-3.5 pr-1`}>
+                      <td className={`${hasSubRow ? 'pt-2 pb-1' : 'py-2'} pl-3.5 pr-1`}>
                         <div className="flex items-center gap-1">
                           <span className="font-bold text-[#C2410C] dark:text-[#FB923C]">
                             {circuitKey}
@@ -519,7 +521,7 @@ export function SchedulePanel({
                           )}
                         </div>
                       </td>
-                      <td className={`${hasWarning || isEditing ? 'pt-2 pb-1' : 'py-2'} px-1 text-center`}>
+                      <td className={`${hasSubRow ? 'pt-2 pb-1' : 'py-2'} px-1 text-center`}>
                         <button
                           type="button"
                           aria-label={`Alternar tensão do circuito ${circuitKey}`}
@@ -550,10 +552,10 @@ export function SchedulePanel({
                           </span>
                         </button>
                       </td>
-                      <td className={`${hasWarning || isEditing ? 'pt-2 pb-1' : 'py-2'} px-1 text-right text-slate-800 dark:text-slate-200`}>
+                      <td className={`${hasSubRow ? 'pt-2 pb-1' : 'py-2'} px-1 text-right text-slate-800 dark:text-slate-200`}>
                         {circuit.va} VA
                       </td>
-                      <td className={`${hasWarning || isEditing ? 'pt-2 pb-1' : 'py-2'} pl-1 pr-3.5 text-right`}>
+                      <td className={`${hasSubRow ? 'pt-2 pb-1' : 'py-2'} pl-1 pr-3.5 text-right`}>
                         <div
                           className={
                             hasWarning
@@ -586,6 +588,16 @@ export function SchedulePanel({
                           className="pl-3.5 pr-3.5 pb-2 pt-0 font-sans text-[10px] text-amber-700 dark:text-amber-400 leading-snug"
                         >
                           {circuit.overloadWarning}
+                        </td>
+                      </tr>
+                    )}
+                    {!hasWarning && hasZeroPower && (
+                      <tr className={rowBg}>
+                        <td
+                          colSpan={4}
+                          className="pl-3.5 pr-3.5 pb-2 pt-0 font-sans text-[10px] text-slate-400 dark:text-slate-500 leading-snug"
+                        >
+                          Defina a potência (VA) dos pontos para dimensionar corrente e disjuntor
                         </td>
                       </tr>
                     )}

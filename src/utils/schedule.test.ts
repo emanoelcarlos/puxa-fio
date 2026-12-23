@@ -566,4 +566,24 @@ describe('schedule and BOM utilities', () => {
     expect(kitCompliance?.perimeterMeters).toBeCloseTo(16, 2);
     expect(kitCompliance?.requiredTugCount).toBe(5);
   });
+
+  it('includes load circuits even when power is 0 VA while excluding zero-power panels, switches, and telecom', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      symbols: [
+        normalizeSymbol({ id: 'tue1', type: 'outlet_tue', x: 10, y: 10, circuit: 'C3', power: 0 }),
+        normalizeSymbol({ id: 'tue2', type: 'outlet_tue', x: 30, y: 10, circuit: 'C3', power: 0 }),
+        normalizeSymbol({ id: 'ac1', type: 'ac_point', x: 50, y: 10, circuit: 'C4', power: 0 }),
+        // Non-load items with 0 VA should NOT appear as power circuits
+        normalizeSymbol({ id: 'qdc1', type: 'qdc', x: 70, y: 10, circuit: 'Quadro geral', power: 0 }),
+        normalizeSymbol({ id: 'sw1', type: 'switch_simple', x: 90, y: 10, circuit: 'C1', power: 0 }),
+        normalizeSymbol({ id: 'net1', type: 'internet_point', x: 110, y: 10, circuit: 'LOG', power: 0 }),
+      ],
+    };
+
+    const schedule = computeScheduleAndBom(doc);
+    expect(Object.keys(schedule.circuits).sort()).toEqual(['C3', 'C4']);
+    expect(schedule.circuits.C3).toMatchObject({ points: 2, va: 0 });
+    expect(schedule.circuits.C4).toMatchObject({ points: 1, va: 0 });
+  });
 });

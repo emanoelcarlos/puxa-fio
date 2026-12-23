@@ -557,6 +557,17 @@ function isConnectablePointSymbol(symbol: SymbolItem): boolean {
   return true;
 }
 
+export function isLoadSymbolType(type: string): boolean {
+  return (
+    type.startsWith('light_') ||
+    isOutletSymbol(type) ||
+    type === 'switch_outlet' ||
+    type === 'ac_point' ||
+    type === 'motor' ||
+    type === 'bell_siren'
+  );
+}
+
 export function isWetAreaRoom(roomName: string): boolean {
   return /banh|lavabo|\bwc\b|cozinh|servi[cç]|lavand|extern|varand|sacad|garag|quintal|piscin|churras/i.test(
     roomName
@@ -713,7 +724,8 @@ export function computeElectricalAudit(
     const circuitSymbols: SelectionRef[] = [];
     for (const slice of slices) {
       for (const s of slice.symbols) {
-        if ((Number(s.power) || 0) > 0 && s.circuit === ck) {
+        const sCircuit = String(s.circuit || '').trim();
+        if (sCircuit === ck && ((Number(s.power) || 0) > 0 || isLoadSymbolType(s.type))) {
           circuitSymbols.push({ id: s.id, kind: 'symbol' });
         }
       }
@@ -866,13 +878,16 @@ function computeCircuitGroupingAndDistance(
       }
 
       for (const s of slice.symbols) {
-        if ((Number(s.power) || 0) <= 0 || !s.circuit || !result[s.circuit]) continue;
+        const sCircuit = String(s.circuit || '').trim();
+        if (!sCircuit || !result[sCircuit] || ((Number(s.power) || 0) <= 0 && !isLoadSymbolType(s.type))) {
+          continue;
+        }
         const node = nodes.find(
           (n) => n.symbolIds.has(s.id) || Math.hypot(n.x - s.x, n.y - s.y) <= ENDPOINT_SNAP_TOLERANCE_PX
         );
         if (node && Number.isFinite(dist[node.id]) && dist[node.id] > 0) {
-          result[s.circuit].estimatedDistanceMeters = Math.max(
-            result[s.circuit].estimatedDistanceMeters,
+          result[sCircuit].estimatedDistanceMeters = Math.max(
+            result[sCircuit].estimatedDistanceMeters,
             dist[node.id]
           );
         }
@@ -888,7 +903,10 @@ function computeCircuitGroupingAndDistance(
         const panel = panels[0];
         let maxManhattan = 0;
         for (const s of slice.symbols) {
-          if ((Number(s.power) || 0) <= 0 || s.circuit !== ck) continue;
+          const sCircuit = String(s.circuit || '').trim();
+          if (sCircuit !== ck || ((Number(s.power) || 0) <= 0 && !isLoadSymbolType(s.type))) {
+            continue;
+          }
           const m = (Math.abs(s.x - panel.x) + Math.abs(s.y - panel.y)) / PIXELS_PER_METER;
           if (m > maxManhattan) maxManhattan = m;
         }
@@ -1034,9 +1052,10 @@ export function computeScheduleAndBom(
         roomLoadTotals[roomName].tugCount += 1;
       }
       if (isOutletSymbol(s.type) || s.type === 'switch_outlet' || s.type === 'ac_point') outlets++;
-      if (power > 0 && s.circuit) {
-        if (!rawCircuits[s.circuit]) {
-          rawCircuits[s.circuit] = {
+      const circuitKey = String(s.circuit || '').trim();
+      if (circuitKey && (power > 0 || isLoadSymbolType(s.type))) {
+        if (!rawCircuits[circuitKey]) {
+          rawCircuits[circuitKey] = {
             points: 0,
             va: 0,
             watts: 0,
@@ -1046,7 +1065,7 @@ export function computeScheduleAndBom(
             maxSinglePointVA: 0,
           };
         }
-        const rc = rawCircuits[s.circuit];
+        const rc = rawCircuits[circuitKey];
         rc.points += 1;
         rc.va += power;
         rc.watts += symbolWatts;

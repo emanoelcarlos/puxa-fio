@@ -359,4 +359,24 @@ describe('SchedulePanel', () => {
     expect(screen.getByText('1P 32A')).toBeInTheDocument();
     expect(screen.queryByText(/Balanceamento de fases/i)).not.toBeInTheDocument();
   });
+
+  it('displays zero-VA load circuits with a hint to fill in point power', () => {
+    const doc = {
+      ...EMPTY_PROJECT_STATE,
+      symbols: [
+        normalizeSymbol({ id: 'ac1', type: 'ac_point', x: 10, y: 10, circuit: 'C4', power: 0 }),
+      ],
+    };
+
+    render(
+      <ProjectProvider initialDoc={doc}>
+        <SchedulePanel setSelectedItems={vi.fn()} showToast={vi.fn()} />
+      </ProjectProvider>
+    );
+
+    expect(screen.getByText('C4')).toBeInTheDocument();
+    expect(
+      screen.getByText('Defina a potência (VA) dos pontos para dimensionar corrente e disjuntor')
+    ).toBeInTheDocument();
+  });
 });
