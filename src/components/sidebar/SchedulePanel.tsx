@@ -112,6 +112,7 @@ interface SchedulePanelProps {
   setSelectedItems: (items: SelectionRef[]) => void;
   highlightedCircuit?: string | null;
   onToggleHighlightCircuit?: (circuit: string | null) => void;
+  onOpenSingleLine?: () => void;
   showToast: (msg: string) => void;
 }
 
@@ -119,6 +120,7 @@ export function SchedulePanel({
   setSelectedItems,
   highlightedCircuit = null,
   onToggleHighlightCircuit,
+  onOpenSingleLine,
   showToast,
 }: SchedulePanelProps) {
   const { doc, commit } = useProject();
@@ -372,6 +374,18 @@ export function SchedulePanel({
                     });
                   })()}
                 </div>
+              </div>
+            )}
+
+            {onOpenSingleLine && (
+              <div className="px-3.5 pt-2">
+                <button
+                  type="button"
+                  onClick={onOpenSingleLine}
+                  className="w-full py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#EA580C] hover:text-[#C2410C] dark:hover:text-[#FB923C] text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition"
+                >
+                  Ver Diagrama Unifilar (QDC)
+                </button>
               </div>
             )}
           </section>

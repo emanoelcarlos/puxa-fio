@@ -11,6 +11,7 @@ import { ExportModal } from './components/modals/ExportModal';
 import { PdfImportModal } from './components/modals/PdfImportModal';
 import { ProjectsModal } from './components/modals/ProjectsModal';
 import { SettingsModal } from './components/modals/SettingsModal';
+import { SingleLineModal } from './components/modals/SingleLineModal';
 import { DEFAULT_TITLE_BLOCK, EMPTY_PROJECT_STATE, PIXELS_PER_METER } from './constants/editor';
 import { createDefaultExampleProject } from './constants/exampleProject';
 import { SYMBOL_CATALOG } from './constants/symbolCatalog';
@@ -103,6 +104,7 @@ function EditorWorkspace() {
   const [exportOpen, setExportOpen] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [singleLineOpen, setSingleLineOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [includeBomPng, setIncludeBomPng] = useState(true);
   const [bomByRoomPng, setBomByRoomPng] = useState(false);
@@ -871,6 +873,7 @@ function EditorWorkspace() {
           calibratingImageId={calibration?.imageId ?? null}
           onStartImageCalibration={startImageCalibration}
           onCancelImageCalibration={cancelImageCalibration}
+          onOpenSingleLine={() => setSingleLineOpen(true)}
           onOpenAbout={() => setAboutOpen(true)}
           showToast={showToast}
         />
@@ -1025,6 +1028,12 @@ function EditorWorkspace() {
               : `Página ${opts.pageNumber} do PDF inserida`,
           });
         }}
+      />
+
+      <SingleLineModal
+        open={singleLineOpen}
+        onClose={() => setSingleLineOpen(false)}
+        showToast={showToast}
       />
 
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
