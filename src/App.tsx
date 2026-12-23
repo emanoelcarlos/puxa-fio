@@ -34,6 +34,7 @@ import type {
 import type { ProjectDocument, ReferenceImageItem, SelectionRef } from './types/project';
 import { alignOrDistributeSelection } from './utils/alignment';
 import { extractSelectionPayload, pasteClipboardPayload, type ClipboardPayload } from './utils/clipboard';
+import { exportProjectDxf, isDxfFile, parseDxfToWalls } from './utils/dxf';
 import {
   exportCanvasPng,
   exportProjectCsv,
@@ -687,9 +688,39 @@ function EditorWorkspace() {
     onEscape: handleEscape,
   });
 
+  const importDxfFile = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const walls = parseDxfToWalls(String(ev.target?.result || ''));
+          if (walls.length === 0) {
+            showToast('Nenhuma linha ou parede 2D encontrada no arquivo DXF');
+            return;
+          }
+          commit((d) => ({ ...d, walls: [...d.walls, ...walls] }));
+          setSelectedItems(walls.map((w) => ({ id: w.id, kind: 'wall' as const })));
+          pendingFitRef.current = true;
+          showToast(
+            `${walls.length} ${walls.length === 1 ? 'parede importada' : 'paredes importadas'} do DXF`
+          );
+        } catch {
+          showToast('Falha ao ler o arquivo DXF');
+        }
+      };
+      reader.readAsText(file);
+    },
+    [commit, showToast]
+  );
+
   const handleImportJson = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (isDxfFile(file)) {
+      importDxfFile(file);
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
@@ -760,6 +791,10 @@ function EditorWorkspace() {
   }, []);
 
   const handleImageFile = (file: File) => {
+    if (isDxfFile(file)) {
+      importDxfFile(file);
+      return;
+    }
     if (isPdfFile(file)) {
       showToast('Carregando planta PDF...');
       void loadPdfDocument(file)
@@ -909,7 +944,7 @@ function EditorWorkspace() {
       <input
         ref={imageInputRef}
         type="file"
-        accept="image/*,.pdf,application/pdf"
+        accept="image/*,.pdf,.dxf,application/pdf"
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) handleImageFile(file);
@@ -1010,6 +1045,11 @@ function EditorWorkspace() {
           );
           setExportOpen(false);
           showToast('Arquivo SVG exportado');
+        }}
+        onExportDxf={() => {
+          exportProjectDxf(doc);
+          setExportOpen(false);
+          showToast('Arquivo DXF exportado em metros por camadas');
         }}
         onExportCsv={() => {
           exportProjectCsv(doc);

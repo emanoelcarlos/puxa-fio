@@ -8,7 +8,7 @@ import {
 import type { PdfOrientation, PdfPaperSize, PdfTechnicalScale } from '../../utils/pdfWriter';
 import { Modal } from '../common/Modal';
 
-type ExportFormat = 'png' | 'pdf' | 'svg' | 'csv' | 'json';
+type ExportFormat = 'png' | 'pdf' | 'svg' | 'dxf' | 'csv' | 'json';
 
 const FORMAT_META: Record<
   ExportFormat,
@@ -33,6 +33,13 @@ const FORMAT_META: Record<
     actionLabel: 'Exportar SVG',
     description:
       'Vetor escalável com símbolos NBR 5444, cortes de abertura e traços de condutores para CAD ou Illustrator.',
+  },
+  dxf: {
+    tab: 'DXF',
+    filename: 'planta-eletrica-puxafio.dxf',
+    actionLabel: 'Exportar DXF',
+    description:
+      'Desenho CAD 2D em metros compatível com AutoCAD e LibreCAD, organizado em camadas (ARQ_PAREDES, ELE_ILUMINACAO, ELE_TOMADAS, ELE_ELETRODUTOS, TEXTOS e COTAS).',
   },
   csv: {
     tab: 'CSV',
@@ -67,6 +74,7 @@ interface ExportModalProps {
   onExportPng: () => void;
   onExportPdf?: (options: TechnicalPdfOptions) => void;
   onExportSvg: () => void;
+  onExportDxf?: () => void;
   onExportCsv: () => void;
   onExportJson: () => void;
 }
@@ -88,6 +96,7 @@ export function ExportModal({
   onExportPng,
   onExportPdf,
   onExportSvg,
+  onExportDxf,
   onExportCsv,
   onExportJson,
 }: ExportModalProps) {
@@ -99,6 +108,7 @@ export function ExportModal({
     if (format === 'png') onExportPng();
     else if (format === 'pdf') onExportPdf?.(pdfOptions);
     else if (format === 'svg') onExportSvg();
+    else if (format === 'dxf') onExportDxf?.();
     else if (format === 'csv') onExportCsv();
     else onExportJson();
   };
@@ -138,9 +148,9 @@ export function ExportModal({
         <div
           role="tablist"
           aria-label="Formato de exportação"
-          className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700"
+          className="grid grid-cols-6 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700"
         >
-          {(['png', 'pdf', 'svg', 'csv', 'json'] as ExportFormat[]).map((key) => {
+          {(['png', 'pdf', 'svg', 'dxf', 'csv', 'json'] as ExportFormat[]).map((key) => {
             const active = format === key;
             return (
               <button

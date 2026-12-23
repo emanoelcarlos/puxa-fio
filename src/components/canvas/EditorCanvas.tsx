@@ -42,6 +42,7 @@ import {
 } from '../../utils/geometry';
 import { uid } from '../../utils/id';
 import { normalizeConduit, normalizeDimension, normalizeText, normalizeWall } from '../../utils/normalize';
+import { isDxfFile } from '../../utils/dxf';
 import { isPdfFile } from '../../utils/pdfImport';
 import { CloseIcon, EyeIcon, EyeOffIcon, FitScreenIcon, LayersIcon } from '../common/Icons';
 import { FloorTabsBar } from './FloorTabsBar';
@@ -1102,7 +1103,9 @@ export function EditorCanvas({
 
     if (
       e.dataTransfer.files?.length > 0 &&
-      (e.dataTransfer.files[0].type.startsWith('image/') || isPdfFile(e.dataTransfer.files[0]))
+      (e.dataTransfer.files[0].type.startsWith('image/') ||
+        isPdfFile(e.dataTransfer.files[0]) ||
+        isDxfFile(e.dataTransfer.files[0]))
     ) {
       handleImageFile(e.dataTransfer.files[0]);
       return;

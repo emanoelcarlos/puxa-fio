@@ -152,4 +152,30 @@ describe('ExportModal', () => {
       })
     );
   });
+
+  it('triggers DXF CAD export from the DXF tab (PF-35)', async () => {
+    const user = userEvent.setup();
+    const onExportDxf = vi.fn();
+
+    render(
+      <ExportModal
+        open
+        onClose={vi.fn()}
+        includeBomPng={true}
+        setIncludeBomPng={vi.fn()}
+        bomByRoomPng={false}
+        setBomByRoomPng={vi.fn()}
+        onExportPng={vi.fn()}
+        onExportSvg={vi.fn()}
+        onExportDxf={onExportDxf}
+        onExportCsv={vi.fn()}
+        onExportJson={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole('tab', { name: 'DXF' }));
+    expect(screen.getByText('planta-eletrica-puxafio.dxf')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Exportar DXF' }));
+    expect(onExportDxf).toHaveBeenCalledTimes(1);
+  });
 });

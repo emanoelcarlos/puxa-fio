@@ -228,12 +228,12 @@ export function Header({
         </button>
         <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-800 mx-0.5" />
         <label
-          title="Abrir um projeto salvo (.JSON)"
+          title="Abrir projeto salvo (.JSON) ou importar paredes (.DXF)"
           className="p-1.5 sm:p-2 md:px-2.5 md:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
         >
           <ImportIcon />
           <span className="hidden md:inline">Importar</span>
-          <input type="file" accept=".json" onChange={onImportJson} className="hidden" />
+          <input type="file" accept=".json,.dxf" onChange={onImportJson} className="hidden" />
         </label>
         <button
           type="button"
