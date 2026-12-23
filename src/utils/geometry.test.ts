@@ -3,6 +3,7 @@ import { EMPTY_PROJECT_STATE, PIXELS_PER_METER } from '../constants/editor';
 import type { WallItem } from '../types/project';
 import {
   calibrateReferenceImageScale,
+  computePinchTransform,
   computePolygonAreaM2,
   computePolygonPerimeterM,
   computeWallEndByLengthMeters,
@@ -549,5 +550,34 @@ describe('geometry utilities', () => {
         expect.objectContaining({ x: 180, y: 60 }),
       ])
     );
+  });
+
+  it('computes pinch-to-zoom centered on midpoint and 2-finger pan transforms (PF-34)', () => {
+    const baseView = { scale: 1, offsetX: 0, offsetY: 0 };
+
+    // 2x pinch spread centered around (200, 150)
+    const zoomed = computePinchTransform(
+      baseView,
+      { x: 150, y: 150 },
+      { x: 250, y: 150 },
+      { x: 100, y: 150 },
+      { x: 300, y: 150 }
+    );
+    expect(zoomed.scale).toBeCloseTo(2, 4);
+    // Midpoint world (200, 150) stays pinned at screen (200, 150): offset = 200 - 200*2 = -200
+    expect(zoomed.offsetX).toBeCloseTo(-200, 4);
+    expect(zoomed.offsetY).toBeCloseTo(-150, 4);
+
+    // Pure 2-finger pan by (+40, -25) keeping distance constant
+    const panned = computePinchTransform(
+      baseView,
+      { x: 100, y: 100 },
+      { x: 200, y: 100 },
+      { x: 140, y: 75 },
+      { x: 240, y: 75 }
+    );
+    expect(panned.scale).toBeCloseTo(1, 4);
+    expect(panned.offsetX).toBeCloseTo(40, 4);
+    expect(panned.offsetY).toBeCloseTo(-25, 4);
   });
 });

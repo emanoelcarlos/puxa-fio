@@ -1180,3 +1180,32 @@ export function createRectPolygon(
     { x: cx - hw, y: cy + hh },
   ];
 }
+
+export function computePinchTransform(
+  prevView: { scale: number; offsetX: number; offsetY: number },
+  prevA: Point2D,
+  prevB: Point2D,
+  nextA: Point2D,
+  nextB: Point2D,
+  minScale = 0.15,
+  maxScale = 4.0
+): { scale: number; offsetX: number; offsetY: number } {
+  const prevMidX = (prevA.x + prevB.x) / 2;
+  const prevMidY = (prevA.y + prevB.y) / 2;
+  const nextMidX = (nextA.x + nextB.x) / 2;
+  const nextMidY = (nextA.y + nextB.y) / 2;
+
+  const prevDist = Math.hypot(prevB.x - prevA.x, prevB.y - prevA.y);
+  const nextDist = Math.hypot(nextB.x - nextA.x, nextB.y - nextA.y);
+  const scaleRatio = prevDist > 4 ? nextDist / prevDist : 1;
+
+  const nextScale = Math.max(minScale, Math.min(maxScale, prevView.scale * scaleRatio));
+  const worldMidX = (prevMidX - prevView.offsetX) / prevView.scale;
+  const worldMidY = (prevMidY - prevView.offsetY) / prevView.scale;
+
+  return {
+    scale: nextScale,
+    offsetX: nextMidX - worldMidX * nextScale,
+    offsetY: nextMidY - worldMidY * nextScale,
+  };
+}

@@ -22,6 +22,7 @@ import type {
 import type { LayerVisibility, SelectionRef } from '../../types/project';
 import { computeSmartGuides } from '../../utils/alignment';
 import {
+  computePinchTransform,
   computeWallEndByLengthMeters,
   constrainToOrthoAngle,
   expandSelectionWithGroups,
@@ -153,6 +154,8 @@ export function EditorCanvas({
   const dragSnapshotPushedRef = useRef(false);
   const drawStartSymbolIdRef = useRef<string | undefined>(undefined);
   const drawEndSymbolIdRef = useRef<string | undefined>(undefined);
+  const activeTouchPointersRef = useRef<Map<number, Point2D>>(new Map());
+  const isPinchingRef = useRef(false);
 
   useEffect(() => {
     if (!layersOpen) return;
@@ -310,9 +313,35 @@ export function EditorCanvas({
     }
 
     const rect = canvas.getBoundingClientRect();
-    const rawWorld = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-    const snapped = snapPointToGrid(rawWorld, doc.gridStepMeters, doc.snapEnabled);
+    const localPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
     const it = interactRef.current;
+
+    // Track touch pointers for 2-finger pinch zoom & pan (PF-34)
+    if (e.pointerType === 'touch') {
+      activeTouchPointersRef.current.set(e.pointerId, localPt);
+      if (activeTouchPointersRef.current.size >= 2) {
+        isPinchingRef.current = true;
+        if (it.isDragging && it.dragSnapshot) {
+          const snap = it.dragSnapshot;
+          replaceNoHistory(() => snap);
+        }
+        it.isPanning = false;
+        it.isDragging = false;
+        it.dragSnapshot = null;
+        it.isMarquee = false;
+        it.isDrawing = false;
+        it.drawStart = null;
+        it.rulerMeasuring = false;
+        it.areaMeasuring = false;
+        dragSnapshotPushedRef.current = false;
+        draw();
+        return;
+      }
+      if (isPinchingRef.current) return;
+    }
+
+    const rawWorld = screenToWorld(localPt.x, localPt.y);
+    const snapped = snapPointToGrid(rawWorld, doc.gridStepMeters, doc.snapEnabled);
 
     if (e.button === 1 || it.spacePressed) {
       it.isPanning = true;
@@ -578,7 +607,29 @@ export function EditorCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const rawWorld = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const localPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+
+    // Handle 2-finger pinch-to-zoom and 2-finger pan (PF-34)
+    if (e.pointerType === 'touch' && activeTouchPointersRef.current.has(e.pointerId)) {
+      if (activeTouchPointersRef.current.size >= 2) {
+        const entries = Array.from(activeTouchPointersRef.current.entries());
+        const [id1, prevA] = entries[0];
+        const [id2, prevB] = entries[1];
+        activeTouchPointersRef.current.set(e.pointerId, localPt);
+        const nextA = activeTouchPointersRef.current.get(id1) || prevA;
+        const nextB = activeTouchPointersRef.current.get(id2) || prevB;
+
+        const nextView = computePinchTransform(viewRef.current, prevA, prevB, nextA, nextB);
+        viewRef.current = nextView;
+        setZoomInput(`${Math.round(nextView.scale * 100)}%`);
+        draw();
+        return;
+      }
+      activeTouchPointersRef.current.set(e.pointerId, localPt);
+      if (isPinchingRef.current) return;
+    }
+
+    const rawWorld = screenToWorld(localPt.x, localPt.y);
     const snapped = snapPointToGrid(rawWorld, doc.gridStepMeters, doc.snapEnabled);
     const it = interactRef.current;
 
@@ -929,6 +980,16 @@ export function EditorCanvas({
         }
       } catch {
         // Ignore synthetic pointer events.
+      }
+    }
+
+    if (e.pointerType === 'touch') {
+      activeTouchPointersRef.current.delete(e.pointerId);
+      if (isPinchingRef.current) {
+        if (activeTouchPointersRef.current.size === 0) {
+          isPinchingRef.current = false;
+        }
+        return;
       }
     }
 

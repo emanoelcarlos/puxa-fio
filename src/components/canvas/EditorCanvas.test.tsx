@@ -586,4 +586,92 @@ describe('EditorCanvas marquee selection', () => {
     expect(interactRef.current.isDrawing).toBe(false);
     expect(interactRef.current.drawStart).toBeNull();
   });
+
+  it('supports 2-finger pinch-to-zoom and pan without accidentally drawing walls (PF-34)', () => {
+    const doc = { ...EMPTY_PROJECT_STATE, snapEnabled: false };
+    const canvasRef: { current: HTMLCanvasElement | null } = { current: null };
+    const viewRef: { current: ViewportState } = { current: { scale: 1, offsetX: 0, offsetY: 0 } };
+    const interactRef = createInteractRef();
+    interactRef.current.tool = 'wall';
+    const setZoomInput = vi.fn();
+    let latestDoc: ProjectDocument = doc;
+
+    const { container } = render(
+      <ProjectProvider initialDoc={doc}>
+        <DocObserver
+          onDoc={(d) => {
+            latestDoc = d;
+          }}
+        />
+        <EditorCanvas
+          canvasRef={canvasRef}
+          viewRef={viewRef}
+          interactRef={interactRef}
+          tool="wall"
+          setTool={vi.fn()}
+          selectedItems={[]}
+          setSelectedItems={vi.fn()}
+          zoomInput="100%"
+          setZoomInput={setZoomInput}
+          setZoomLevel={vi.fn()}
+          fitToScreen={vi.fn()}
+          screenToWorld={(sx, sy) => ({
+            x: (sx - viewRef.current.offsetX) / viewRef.current.scale,
+            y: (sy - viewRef.current.offsetY) / viewRef.current.scale,
+          })}
+          addSymbolAt={vi.fn()}
+          handleImageFile={vi.fn()}
+          onOpenContextMenu={vi.fn()}
+          onCloseContextMenu={vi.fn()}
+          draw={vi.fn()}
+          leftHiddenDesktop={false}
+          rightHiddenDesktop={false}
+          calibration={null}
+          onUpdateCalibration={vi.fn()}
+          onApplyCalibration={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+
+    const dispatchTouch = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      pointerId: number,
+      clientX: number,
+      clientY: number
+    ) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button: 0 });
+      Object.defineProperty(ev, 'pointerId', { value: pointerId });
+      Object.defineProperty(ev, 'pointerType', { value: 'touch' });
+      fireEvent(canvas, ev);
+    };
+
+    // Finger 1 touches down, then Finger 2 touches down -> cancels wall drawing and enters pinch mode
+    dispatchTouch('pointerdown', 10, 150, 150);
+    dispatchTouch('pointerdown', 11, 250, 150);
+    expect(interactRef.current.isDrawing).toBe(false);
+
+    // Spread fingers apart -> zooms in
+    dispatchTouch('pointermove', 10, 100, 150);
+    dispatchTouch('pointermove', 11, 300, 150);
+    expect(viewRef.current.scale).toBeCloseTo(2, 2);
+    expect(setZoomInput).toHaveBeenCalledWith('200%');
+
+    // Lift both fingers -> no wall should have been drawn
+    dispatchTouch('pointerup', 10, 100, 150);
+    dispatchTouch('pointerup', 11, 300, 150);
+    expect(latestDoc.walls).toHaveLength(0);
+  });
 });
