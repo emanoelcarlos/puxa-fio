@@ -674,4 +674,81 @@ describe('EditorCanvas marquee selection', () => {
     dispatchTouch('pointerup', 11, 300, 150);
     expect(latestDoc.walls).toHaveLength(0);
   });
+
+  it('locks the ruler tool to horizontal or vertical alignment when holding Shift', () => {
+    const doc = { ...EMPTY_PROJECT_STATE, snapEnabled: false };
+    const canvasRef: { current: HTMLCanvasElement | null } = { current: null };
+    const viewRef: { current: ViewportState } = { current: { scale: 1, offsetX: 0, offsetY: 0 } };
+    const interactRef = createInteractRef();
+    interactRef.current.tool = 'ruler';
+
+    const { container } = render(
+      <ProjectProvider initialDoc={doc}>
+        <EditorCanvas
+          canvasRef={canvasRef}
+          viewRef={viewRef}
+          interactRef={interactRef}
+          tool="ruler"
+          setTool={vi.fn()}
+          selectedItems={[]}
+          setSelectedItems={vi.fn()}
+          zoomInput="100%"
+          setZoomInput={vi.fn()}
+          setZoomLevel={vi.fn()}
+          fitToScreen={vi.fn()}
+          screenToWorld={(sx, sy) => ({ x: sx, y: sy })}
+          addSymbolAt={vi.fn()}
+          handleImageFile={vi.fn()}
+          onOpenContextMenu={vi.fn()}
+          onCloseContextMenu={vi.fn()}
+          draw={vi.fn()}
+          leftHiddenDesktop={false}
+          rightHiddenDesktop={false}
+          calibration={null}
+          onUpdateCalibration={vi.fn()}
+          onApplyCalibration={vi.fn()}
+        />
+      </ProjectProvider>
+    );
+
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+
+    const dispatchPointer = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      init: MouseEventInit & { pointerId?: number }
+    ) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(ev, 'pointerId', { value: init.pointerId ?? 1 });
+      Object.defineProperty(ev, 'pointerType', { value: 'mouse' });
+      fireEvent(canvas, ev);
+    };
+
+    // Start ruler at (100, 100)
+    dispatchPointer('pointerdown', { clientX: 100, clientY: 100, button: 0, pointerId: 1 });
+    expect(interactRef.current.rulerMeasuring).toBe(true);
+
+    // Move mostly horizontally with Shift -> Y locks to 100
+    dispatchPointer('pointermove', { clientX: 250, clientY: 135, shiftKey: true, pointerId: 1 });
+    expect(interactRef.current.rulerEnd).toEqual({ x: 250, y: 100 });
+
+    // Move mostly vertically with Shift -> X locks to 100
+    dispatchPointer('pointermove', { clientX: 130, clientY: 280, shiftKey: true, pointerId: 1 });
+    expect(interactRef.current.rulerEnd).toEqual({ x: 100, y: 280 });
+
+    // Click to finish vertically with Shift -> final point stays locked on X = 100
+    dispatchPointer('pointerdown', { clientX: 130, clientY: 280, button: 0, shiftKey: true, pointerId: 2 });
+    expect(interactRef.current.rulerMeasuring).toBe(false);
+    expect(interactRef.current.rulerEnd).toEqual({ x: 100, y: 280 });
+  });
 });

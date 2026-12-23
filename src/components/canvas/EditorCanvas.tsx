@@ -58,13 +58,19 @@ const LAYER_OPTIONS: Array<[keyof LayerVisibility, string]> = [
 ];
 
 const TOOL_HINTS: Partial<Record<EditorTool, string>> = {
-  ruler: 'Régua: clique e arraste para medir distância em metros',
+  ruler: 'Régua: clique em dois pontos para medir distância em metros (Shift: trava horizontal/vertical)',
   area: 'Área: clique e arraste para medir m²',
   wall: 'Parede: clique para polilinha contínua ou digite metros + Enter (Esc finaliza, Shift trava 45°/90°)',
   conduit: 'Eletroduto: clique e arraste entre dois pontos (Shift: trava 45°/90°)',
   text: 'Cômodo: clique na planta para inserir um rótulo de ambiente',
   pan: 'Mover: arraste um elemento ou o fundo vazio para mover a tela',
 };
+
+function lockPointToCardinalAxis(origin: Point2D, target: Point2D): Point2D {
+  return Math.abs(target.x - origin.x) >= Math.abs(target.y - origin.y)
+    ? { x: target.x, y: origin.y }
+    : { x: origin.x, y: target.y };
+}
 
 function dedupeSelection(items: SelectionRef[]): SelectionRef[] {
   const seen = new Set<string>();
@@ -572,16 +578,17 @@ export function EditorCanvas({
       setSelectedItems([{ id: nextText.id, kind: 'text' }]);
       setTool('select');
     } else if (it.tool === 'ruler') {
-      const pt = doc.snapEnabled ? snapped : rawWorld;
+      const basePt = doc.snapEnabled ? snapped : rawWorld;
       if (it.rulerMeasuring && it.rulerStart) {
+        const pt = e.shiftKey ? lockPointToCardinalAxis(it.rulerStart, basePt) : basePt;
         it.rulerEnd = pt;
         it.rulerMeasuring = false;
         if (Math.hypot(pt.x - it.rulerStart.x, pt.y - it.rulerStart.y) >= 8) {
           setMeasuredRulerLine({ p1: { ...it.rulerStart }, p2: { ...pt } });
         }
       } else {
-        it.rulerStart = pt;
-        it.rulerEnd = pt;
+        it.rulerStart = basePt;
+        it.rulerEnd = basePt;
         it.rulerMeasuring = true;
         setMeasuredRulerLine(null);
       }
@@ -956,7 +963,9 @@ export function EditorCanvas({
       return;
     }
     if (it.tool === 'ruler' && it.rulerMeasuring) {
-      it.rulerEnd = doc.snapEnabled ? snapped : rawWorld;
+      const basePt = doc.snapEnabled ? snapped : rawWorld;
+      it.rulerEnd =
+        e.shiftKey && it.rulerStart ? lockPointToCardinalAxis(it.rulerStart, basePt) : basePt;
       draw();
       return;
     }
