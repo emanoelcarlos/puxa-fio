@@ -19,6 +19,7 @@ import {
   type ScheduleScope,
 } from '../../utils/schedule';
 import { GripIcon, InfoIcon } from '../common/Icons';
+import { Modal } from '../common/Modal';
 
 interface DragPayload {
   label: string;
@@ -445,11 +446,10 @@ export function SchedulePanel({
               {circuitKeys.map((circuitKey, idx) => {
                 const circuit = schedule.circuits[circuitKey];
                 const isHighlighted = highlightedCircuit === circuitKey;
-                const isEditing = editingCircuit === circuitKey;
                 const is220 = circuit.voltage === 220;
                 const hasWarning = Boolean(circuit.overloadWarning);
                 const hasZeroPower = circuit.va === 0;
-                const hasSubRow = hasWarning || hasZeroPower || isEditing;
+                const hasSubRow = hasWarning || hasZeroPower;
                 const rowBg = isHighlighted
                   ? 'bg-[#FFF7ED] dark:bg-[#EA580C]/15'
                   : hasWarning
@@ -477,26 +477,34 @@ export function SchedulePanel({
                       className={`cursor-pointer transition ${rowBorder} ${warningAccent} ${rowBg}`}
                     >
                       <td className={`${hasSubRow ? 'pt-2 pb-1' : 'py-2'} pl-3.5 pr-1`}>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           <span className="font-bold text-[#C2410C] dark:text-[#FB923C]">
                             {circuitKey}
                           </span>
                           <button
                             type="button"
                             aria-label={`Editar circuito ${circuitKey}`}
-                            aria-expanded={isEditing}
-                            title={`Configurar descrição, curva, polos e DR de ${circuitKey}`}
+                            title={`Editar circuito ${circuitKey}`}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setEditingCircuit((cur) => (cur === circuitKey ? null : circuitKey));
+                              setEditingCircuit(circuitKey);
                             }}
-                            className={`px-1 py-0.5 rounded font-sans text-[9px] font-semibold transition ${
-                              isEditing
-                                ? 'bg-[#EA580C] text-white'
-                                : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/70'
-                            }`}
+                            className="inline-flex items-center justify-center p-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-[#EA580C] hover:text-[#C2410C] dark:hover:text-[#FB923C] transition"
                           >
-                            {isEditing ? 'OK' : '⋯'}
+                            <svg
+                              width="11"
+                              height="11"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                            >
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                            </svg>
                           </button>
                         </div>
                         {circuit.description && (
@@ -598,114 +606,6 @@ export function SchedulePanel({
                           className="pl-3.5 pr-3.5 pb-2 pt-0 font-sans text-[10px] text-slate-400 dark:text-slate-500 leading-snug"
                         >
                           Defina a potência (VA) dos pontos para dimensionar corrente e disjuntor
-                        </td>
-                      </tr>
-                    )}
-                    {isEditing && (
-                      <tr className="bg-slate-50/90 dark:bg-slate-800/40">
-                        <td colSpan={4} className="px-3.5 py-2.5 font-sans space-y-2">
-                          <div>
-                            <label
-                              htmlFor={`circuit-desc-${circuitKey}`}
-                              className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-0.5"
-                            >
-                              Descrição do circuito {circuitKey}
-                            </label>
-                            <input
-                              id={`circuit-desc-${circuitKey}`}
-                              type="text"
-                              placeholder="Ex.: Iluminação Social"
-                              value={doc.circuitMeta?.[circuitKey]?.description ?? ''}
-                              onChange={(e) =>
-                                updateCircuitMeta(circuitKey, { description: e.target.value })
-                              }
-                              className="w-full px-2 py-1 text-[11px] rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C]"
-                            />
-                          </div>
-                          <div className="grid grid-cols-3 gap-1.5">
-                            <label className="block">
-                              <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
-                                Curva
-                              </span>
-                              <select
-                                aria-label={`Curva do circuito ${circuitKey}`}
-                                value={circuit.curve}
-                                onChange={(e) =>
-                                  updateCircuitMeta(circuitKey, {
-                                    curve: e.target.value as BreakerCurve,
-                                  })
-                                }
-                                className="w-full px-1.5 py-1 text-[11px] font-mono rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
-                              >
-                                <option value="B">B</option>
-                                <option value="C">C</option>
-                              </select>
-                            </label>
-                            <label className="block">
-                              <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
-                                Polos
-                              </span>
-                              <select
-                                aria-label={`Polos do circuito ${circuitKey}`}
-                                value={String(circuit.poles)}
-                                onChange={(e) =>
-                                  updateCircuitMeta(circuitKey, {
-                                    poles: Number(e.target.value) as BreakerPoles,
-                                  })
-                                }
-                                className="w-full px-1.5 py-1 text-[11px] font-mono rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
-                              >
-                                <option value="1">1P</option>
-                                <option value="2">2P</option>
-                                <option value="3">3P</option>
-                              </select>
-                            </label>
-                            <label className="block">
-                              <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
-                                Fase
-                              </span>
-                              <select
-                                aria-label={`Fase do circuito ${circuitKey}`}
-                                value={doc.circuitMeta?.[circuitKey]?.phase ?? ''}
-                                onChange={(e) =>
-                                  updateCircuitMeta(circuitKey, {
-                                    phase: (e.target.value || undefined) as
-                                      | CircuitPhaseAssignment
-                                      | undefined,
-                                  })
-                                }
-                                className="w-full px-1.5 py-1 text-[11px] font-mono rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
-                              >
-                                <option value="">Auto ({circuit.phase})</option>
-                                {getAllowedPhasesForSystem(schedule.mainSupply.supplySystem).map(
-                                  (ph) => (
-                                    <option key={ph} value={ph}>
-                                      {ph}
-                                    </option>
-                                  )
-                                )}
-                              </select>
-                            </label>
-                          </div>
-                          <label className="flex items-center justify-between gap-2 text-[11px] text-slate-700 dark:text-slate-200 cursor-pointer select-none">
-                            <span className="flex items-center gap-1.5">
-                              <input
-                                type="checkbox"
-                                aria-label={`Proteção DR do circuito ${circuitKey}`}
-                                checked={circuit.drProtected}
-                                onChange={(e) =>
-                                  updateCircuitMeta(circuitKey, { drProtected: e.target.checked })
-                                }
-                                className="rounded accent-[#EA580C]"
-                              />
-                              <span>Proteção DR (IDR 30 mA)</span>
-                            </span>
-                            {circuit.requiresDr && !circuit.drProtected && (
-                              <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
-                                Obrigatório (área molhada)
-                              </span>
-                            )}
-                          </label>
                         </td>
                       </tr>
                     )}
@@ -1146,6 +1046,191 @@ export function SchedulePanel({
           </div>
         )}
       </section>
+
+      {(() => {
+        const activeCircuitKey =
+          editingCircuit && schedule.circuits[editingCircuit] ? editingCircuit : null;
+        const activeCircuit = activeCircuitKey ? schedule.circuits[activeCircuitKey] : null;
+        return (
+          <Modal
+            open={Boolean(activeCircuitKey && activeCircuit)}
+            onClose={() => setEditingCircuit(null)}
+            title={activeCircuitKey ? `Configurar Circuito ${activeCircuitKey}` : 'Configurar Circuito'}
+            maxWidthClass="max-w-md"
+            footer={
+              <button
+                type="button"
+                onClick={() => setEditingCircuit(null)}
+                className="px-4 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-semibold transition"
+              >
+                Concluir
+              </button>
+            }
+          >
+            {activeCircuitKey && activeCircuit && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-3 text-center divide-x divide-slate-200 dark:divide-slate-800 pb-3 border-b border-slate-200 dark:border-slate-800 font-mono tabular-nums">
+                  <div className="px-2">
+                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      {activeCircuit.va} VA
+                    </div>
+                    <div className="font-sans text-[10px] text-slate-500">
+                      {activeCircuit.points} {activeCircuit.points === 1 ? 'ponto' : 'pontos'}
+                    </div>
+                  </div>
+                  <div className="px-2">
+                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      {activeCircuit.currentAmps.toFixed(1)} A
+                    </div>
+                    <div className="font-sans text-[10px] text-slate-500">
+                      {activeCircuit.voltage} V
+                    </div>
+                  </div>
+                  <div className="px-2">
+                    <div className="text-xs font-bold text-[#C2410C] dark:text-[#FB923C]">
+                      {activeCircuit.suggestedBreakerAmps}A / {activeCircuit.suggestedGauge}
+                    </div>
+                    <div className="font-sans text-[10px] text-slate-500">Mín. NBR 5410</div>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`circuit-desc-${activeCircuitKey}`}
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    Descrição do circuito {activeCircuitKey}
+                  </label>
+                  <input
+                    id={`circuit-desc-${activeCircuitKey}`}
+                    type="text"
+                    placeholder="Ex.: Iluminação Social, Tomadas Cozinha, Chuveiro..."
+                    value={doc.circuitMeta?.[activeCircuitKey]?.description ?? ''}
+                    onChange={(e) =>
+                      updateCircuitMeta(activeCircuitKey, { description: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C]"
+                  />
+                </div>
+
+                <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={`circuit-curve-${activeCircuitKey}`}
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      Curva do disjuntor
+                    </label>
+                    <select
+                      id={`circuit-curve-${activeCircuitKey}`}
+                      aria-label={`Curva do circuito ${activeCircuitKey}`}
+                      value={activeCircuit.curve}
+                      onChange={(e) =>
+                        updateCircuitMeta(activeCircuitKey, {
+                          curve: e.target.value as BreakerCurve,
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C]"
+                    >
+                      <option value="B">Curva B — Resistivo (iluminação, TUG, chuveiro)</option>
+                      <option value="C">Curva C — Indutivo (ar-condicionado, motores)</option>
+                    </select>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Sensibilidade a picos de partida: B para luz, tomadas comuns e chuveiro; C
+                      para ar-condicionado e motores.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={`circuit-poles-${activeCircuitKey}`}
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      Polos do disjuntor
+                    </label>
+                    <select
+                      id={`circuit-poles-${activeCircuitKey}`}
+                      aria-label={`Polos do circuito ${activeCircuitKey}`}
+                      value={String(activeCircuit.poles)}
+                      onChange={(e) =>
+                        updateCircuitMeta(activeCircuitKey, {
+                          poles: Number(e.target.value) as BreakerPoles,
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C]"
+                    >
+                      <option value="1">1P — Monopolar (127 V fase + neutro)</option>
+                      <option value="2">2P — Bipolar (220 V fase + fase)</option>
+                      <option value="3">3P — Tripolar (trifásico)</option>
+                    </select>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Quantidade de fases que o disjuntor interrompe simultaneamente.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={`circuit-phase-${activeCircuitKey}`}
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      Fase no quadro
+                    </label>
+                    <select
+                      id={`circuit-phase-${activeCircuitKey}`}
+                      aria-label={`Fase do circuito ${activeCircuitKey}`}
+                      value={doc.circuitMeta?.[activeCircuitKey]?.phase ?? ''}
+                      onChange={(e) =>
+                        updateCircuitMeta(activeCircuitKey, {
+                          phase: (e.target.value || undefined) as
+                            | CircuitPhaseAssignment
+                            | undefined,
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-[#EA580C]"
+                    >
+                      <option value="">Automática ({activeCircuit.phase})</option>
+                      {getAllowedPhasesForSystem(schedule.mainSupply.supplySystem).map((ph) => (
+                        <option key={ph} value={ph}>
+                          Fase {ph}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Em qual fase (R, S ou T) o circuito fica ligado para equilibrar a carga.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1">
+                  <label className="flex items-center justify-between gap-2 text-xs text-slate-800 dark:text-slate-100 cursor-pointer select-none">
+                    <span className="flex items-center gap-2 font-medium">
+                      <input
+                        type="checkbox"
+                        aria-label={`Proteção DR do circuito ${activeCircuitKey}`}
+                        checked={activeCircuit.drProtected}
+                        onChange={(e) =>
+                          updateCircuitMeta(activeCircuitKey, { drProtected: e.target.checked })
+                        }
+                        className="rounded accent-[#EA580C]"
+                      />
+                      <span>Proteção DR (IDR 30 mA)</span>
+                    </span>
+                    {activeCircuit.requiresDr && !activeCircuit.drProtected && (
+                      <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                        Obrigatório (área molhada)
+                      </span>
+                    )}
+                  </label>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 pl-5">
+                    Proteção contra choques elétricos exigida pela NBR 5410 em banheiros, cozinhas,
+                    lavanderias e áreas externas.
+                  </p>
+                </div>
+              </div>
+            )}
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

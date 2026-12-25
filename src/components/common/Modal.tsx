@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { CloseIcon } from './Icons';
 
 interface ModalProps {
@@ -20,7 +21,7 @@ export function Modal({
 }: ModalProps) {
   if (!open) return null;
 
-  return (
+  const content = (
     <div
       role="dialog"
       aria-modal="true"
@@ -30,7 +31,7 @@ export function Modal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl ${maxWidthClass} w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden`}
+        className={`bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-2xl ${maxWidthClass} w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden`}
       >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <h2 className="font-bold text-base">{title}</h2>
@@ -52,4 +53,6 @@ export function Modal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
